@@ -143,7 +143,8 @@ const ICONS={folder:'📁',txt:'📄',pdf:'📕',doc:'📘',docx:'📘',xls:'�
 function ico(e){return e.isDirectory?ICONS.folder:e.isVideo?'🎬':(ICONS[e.ext]||ICONS.default)}
 function fmt(b){if(!b)return'—';if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';if(b<1073741824)return(b/1048576).toFixed(1)+' MB';return(b/1073741824).toFixed(1)+' GB'}
 function ct(){return tabOfPane(focusedPane())}
-function esc(s){return s.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
+// Encode a path/name inserted into a single-quoted JS string inside a double-quoted HTML attribute.
+function esc(s){return escAttr(String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r/g,'\\r').replace(/\n/g,'\\n').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029'))}
 function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
 function fileCategory(e){if(e.isDirectory)return'📁 Folders';if(e.isImage)return'🖼️ Images';if(e.isVideo)return'🎬 Videos';const d=new Set(['txt','pdf','doc','docx','xls','xlsx','csv','md','json','xml','yaml','yml','html','css']);if(d.has(e.ext))return'📄 Documents';return'📎 Other'}
 
@@ -153,7 +154,8 @@ async function init(){
   settings=await api.loadCfg('settings',{theme:'light'});
   bm=await api.loadCfg('bookmarks',{favourites:[],bookmarks:[]});
   sortPrefs=await api.loadCfg('sortprefs',{});
-  netLoc=await api.loadCfg('networks',{locations:[]});
+  const networks=await api.netLocations();
+  if(networks.ok)netLoc.locations=networks.locations;
   memory=await api.memoryLoad();
   if(!bm.favourites)bm.favourites=[];if(!bm.bookmarks)bm.bookmarks=[];if(!netLoc.locations)netLoc.locations=[];
   if(!memory.cachedFolders)memory.cachedFolders=[];if(!memory.recentPaths)memory.recentPaths=[];
@@ -247,7 +249,7 @@ function renderTabs(){
   for(const t of tabs){
     const n=t.path.split('/').filter(Boolean).pop()||'/';
     const cls='tab'+(t.id===fId?' a':'')+(t.id===oId?' other':'');
-    h+=`<div class="${cls}" onclick="switchTab(${t.id})" title="${t.path}"><span class="tn">${n}</span>${tabs.length>minTabs?`<span class="tc" onclick="event.stopPropagation();closeTab(${t.id})">✕</span>`:''}</div>`;
+    h+=`<div class="${cls}" onclick="switchTab(${t.id})" title="${escAttr(t.path)}"><span class="tn">${escAttr(n)}</span>${tabs.length>minTabs?`<span class="tc" onclick="event.stopPropagation();closeTab(${t.id})">✕</span>`:''}</div>`;
   }
   h+=`<button class="tadd" onclick="addTab(ct().path)">+</button>`;
   b.innerHTML=h;
@@ -446,7 +448,7 @@ async function loadDirInto(pane){
   await api.cancelThumbBatch(); // Kill any running batch immediately
 
   const r=await api.readdirPaged(t.path, 0, 500);
-  if(!r.ok){el.innerHTML=`<div class="empty"><div class="big">⚠️</div><div>${r.error}</div></div>`;return}
+  if(!r.ok){el.innerHTML=`<div class="empty"><div class="big">⚠️</div><div>${escAttr(r.error)}</div></div>`;return}
 
   t.entries=r.entries;
 
@@ -481,7 +483,7 @@ async function refreshAllPanes(){
 }
 if(window.api&&window.api.onRefresh) window.api.onRefresh(refreshAllPanes);
 
-function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);let ph=`<span class="ps${!parts.length?' c':''}" onclick="nav('/')">/</span>`;let acc='';for(let i=0;i<parts.length;i++){acc+='/'+parts[i];ph+=`<span class="psep">›</span><span class="ps${i===parts.length-1?' c':''}" onclick="nav('${esc(acc)}')">${parts[i]}</span>`}document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)">🔍</span><input id="searchBox" value="${t.search||''}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div>`}
+function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);let ph=`<span class="ps${!parts.length?' c':''}" onclick="nav('/')">/</span>`;let acc='';for(let i=0;i<parts.length;i++){acc+='/'+parts[i];ph+=`<span class="psep">›</span><span class="ps${i===parts.length-1?' c':''}" onclick="nav('${esc(acc)}')">${escAttr(parts[i])}</span>`}document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)">🔍</span><input id="searchBox" value="${t.search||''}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div>`}
 // Enter = search subfolders now (skip the debounce); Escape = clear the search and return to the folder.
 function searchKey(e){
   e.stopPropagation();
@@ -503,7 +505,7 @@ function editAddress(){
   inp.addEventListener('blur',()=>{ setTimeout(()=>{ if(document.getElementById('addrInput'))renderABar(); }, 120); });
 }
 
-function renderSB(){const t=ct(),sb=document.getElementById('sidebar');const quick=[{n:'Home',i:'🏠',p:qp.home},{n:'Desktop',i:'🖥️',p:qp.desktop},{n:'Documents',i:'📄',p:qp.documents},{n:'Downloads',i:'⬇️',p:qp.downloads},{n:'Music',i:'🎵',p:qp.music},{n:'Pictures',i:'🖼️',p:qp.pictures},{n:'Videos',i:'🎬',p:qp.videos},{n:'Trash',i:'🗑️',p:qp.trash}];let h='<div class="st">Quick Access</div>';for(const q of quick)h+=`<div class="si${t.path===q.p?' a':''}" onclick="nav('${esc(q.p)}')"><span class="ico">${q.i}</span>${q.n}</div>`;h+='<div class="st">Favourites <button onclick="addFav()">+</button></div>';for(let i=0;i<bm.favourites.length;i++){const f=bm.favourites[i],n=f.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===f?' a':''}" onclick="nav('${esc(f)}')"><span class="ico">⭐</span>${n}<span class="rm" onclick="event.stopPropagation();rmFav(${i})">✕</span></div>`}h+='<div class="st">Bookmarks <button onclick="addBm()">+</button></div>';for(let i=0;i<bm.bookmarks.length;i++){const b2=bm.bookmarks[i],n=b2.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===b2?' a':''}" onclick="nav('${esc(b2)}')"><span class="ico">🔖</span>${n}<span class="rm" onclick="event.stopPropagation();rmBmk(${i})">✕</span></div>`}h+='<div class="st">Network <button onclick="showNetDlg()">+</button></div>';for(let i=0;i<netLoc.locations.length;i++){const nl=netLoc.locations[i];h+=`<div class="si" onclick="mountNet(${i})"><span class="ico">🌐</span>${nl.name||nl.host}<span class="rm" onclick="event.stopPropagation();rmNet(${i})">✕</span></div>`}h+='<div class="st" style="margin-top:8px">System</div>';h+=`<div class="si" onclick="nav('/')"><span class="ico">💻</span>Root (/)</div>`;sb.innerHTML=h}
+function renderSB(){const t=ct(),sb=document.getElementById('sidebar');const quick=[{n:'Home',i:'🏠',p:qp.home},{n:'Desktop',i:'🖥️',p:qp.desktop},{n:'Documents',i:'📄',p:qp.documents},{n:'Downloads',i:'⬇️',p:qp.downloads},{n:'Music',i:'🎵',p:qp.music},{n:'Pictures',i:'🖼️',p:qp.pictures},{n:'Videos',i:'🎬',p:qp.videos},{n:'Trash',i:'🗑️',p:qp.trash}];let h='<div class="st">Quick Access</div>';for(const q of quick)h+=`<div class="si${t.path===q.p?' a':''}" onclick="nav('${esc(q.p)}')"><span class="ico">${q.i}</span>${q.n}</div>`;h+='<div class="st">Favourites <button onclick="addFav()">+</button></div>';for(let i=0;i<bm.favourites.length;i++){const f=bm.favourites[i],n=f.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===f?' a':''}" onclick="nav('${esc(f)}')"><span class="ico">⭐</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmFav(${i})">✕</span></div>`}h+='<div class="st">Bookmarks <button onclick="addBm()">+</button></div>';for(let i=0;i<bm.bookmarks.length;i++){const b2=bm.bookmarks[i],n=b2.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===b2?' a':''}" onclick="nav('${esc(b2)}')"><span class="ico">🔖</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmBmk(${i})">✕</span></div>`}h+='<div class="st">Network <button onclick="showNetDlg()">+</button></div>';for(let i=0;i<netLoc.locations.length;i++){const nl=netLoc.locations[i];h+=`<div class="si" onclick="mountNet(${i})"><span class="ico">🌐</span>${escAttr(nl.name||nl.host)}<span class="rm" onclick="event.stopPropagation();rmNet(${i})">✕</span></div>`}h+='<div class="st" style="margin-top:8px">System</div>';h+=`<div class="si" onclick="nav('/')"><span class="ico">💻</span>Root (/)</div>`;sb.innerHTML=h}
 
 // ═══ BUILD CONTENT — builds DOM once, then thumbs load into existing elements ═══
 function buildContent(pane){
@@ -519,7 +521,7 @@ function buildContent(pane){
 
   let html='';
   for(const[gn,items]of Object.entries(groups)){
-    if(gn)html+=`<div class="group-hdr">${gn}</div>`;
+    if(gn)html+=`<div class="group-hdr">${escAttr(gn)}</div>`;
     if(t.vm==='list'){
       const ar=col=>t.sortBy===col?(t.sortAsc?'▲':'▼'):'';
       html+=`<div class="lh"><span class="${t.sortBy==='name'?'sorted':''}" onclick="setSortCol('name')">Name ${ar('name')}</span><span class="${t.sortBy==='size'?'sorted':''}" onclick="setSortCol('size')">Size ${ar('size')}</span><span class="${t.sortBy==='type'?'sorted':''}" onclick="setSortCol('type')">Type ${ar('type')}</span><span class="${t.sortBy==='modified'?'sorted':''}" onclick="setSortCol('modified')">Modified ${ar('modified')}</span></div>`;
@@ -540,15 +542,15 @@ function buildContent(pane){
       const cachedUrl=hasThumb?thumbCache[e.path]:null;
       // NOTE: no loading="lazy" — we lazy-load via IntersectionObserver already, and lazy + the
       // localthumb:// protocol + content-visibility caused the browser to never fetch the thumb.
-      const imgTag=hasThumb?`<img data-fpath="${escAttr(e.path)}" decoding="async" src="${cachedUrl||''}">`:`<span class="fi">${ico(e)}</span>`;
+      const imgTag=hasThumb?`<img data-fpath="${escAttr(e.path)}" decoding="async" src="${escAttr(cachedUrl||'')}">`:`<span class="fi">${ico(e)}</span>`;
 
       if(isGrid){
-        html+=`<div class="gi ${sel}" ${data} ${click} ${dropAttr}><div class="th">${imgTag}${e.isVideo?'<span class="vbadge">▶</span>':''}</div><div class="fn">${e.name}</div></div>`;
+        html+=`<div class="gi ${sel}" ${data} ${click} ${dropAttr}><div class="th">${imgTag}${e.isVideo?'<span class="vbadge">▶</span>':''}</div><div class="fn">${escAttr(e.name)}</div></div>`;
       } else if(isTile){
-        html+=`<div class="ti ${sel}" ${data} ${click} ${dropAttr}><div class="th">${imgTag}</div><div class="tinfo"><div class="tname">${e.name}</div><div class="tmeta">${e.isDirectory?'Folder':fmt(e.size)}</div><div class="tdate">${e.modified}</div></div></div>`;
+        html+=`<div class="ti ${sel}" ${data} ${click} ${dropAttr}><div class="th">${imgTag}</div><div class="tinfo"><div class="tname">${escAttr(e.name)}</div><div class="tmeta">${e.isDirectory?'Folder':fmt(e.size)}</div><div class="tdate">${e.modified}</div></div></div>`;
       } else {
         const tp=e.isDirectory?'Folder':e.isVideo?'Video':e.ext?(e.ext.toUpperCase()+' File'):'File';
-        html+=`<div class="li ${sel}" ${data} ${click} ${dropAttr}><div class="ln">${imgTag}<span>${e.name}</span></div><span class="lm">${e.isDirectory?'':fmt(e.size)}</span><span class="lm">${tp}</span><span class="lm">${isResult?('📁 '+e.searchLoc):e.modified}</span></div>`;
+        html+=`<div class="li ${sel}" ${data} ${click} ${dropAttr}><div class="ln">${imgTag}<span>${escAttr(e.name)}</span></div><span class="lm">${e.isDirectory?'':fmt(e.size)}</span><span class="lm">${escAttr(tp)}</span><span class="lm">${isResult?('📁 '+escAttr(e.searchLoc)):escAttr(e.modified)}</span></div>`;
       }
     }
     if(isGrid)html+='</div>';
@@ -787,14 +789,15 @@ async function rmFav(i){bm.favourites.splice(i,1);await api.saveCfg('bookmarks',
 async function addBm(){const p=ct().path;if(!bm.bookmarks.includes(p)){bm.bookmarks.push(p);await api.saveCfg('bookmarks',bm);memory.bookmarks=bm.bookmarks;await api.memorySave(memory);renderSB()}}
 async function rmBmk(i){bm.bookmarks.splice(i,1);await api.saveCfg('bookmarks',bm);memory.bookmarks=bm.bookmarks;await api.memorySave(memory);renderSB()}
 
-function showNetDlg(){document.getElementById('modals').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)clsMod()"><div class="modal"><h3>🌐 Add Network Location</h3>
+function showNetDlg(saved){document.getElementById('modals').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)clsMod()"><div class="modal"><h3>🌐 ${saved?'Reconnect Network Location':'Add Network Location'}</h3>
 <label>Type</label><select id="nType"><option value="smb">SMB/CIFS (Windows/Samba)</option><option value="nfs">NFS</option></select>
 <label>Display Name</label><input type="text" id="nName" placeholder="My Home Server">
 <label>Host (IP address or hostname)</label><input type="text" id="nHost" placeholder="192.168.1.100">
 <label>Share Name</label><input type="text" id="nShare" placeholder="shared">
 <label>Domain / Workgroup</label><input type="text" id="nDomain" placeholder="WORKGROUP" value="WORKGROUP">
 <label>Username (leave empty for guest access)</label><input type="text" id="nUser">
-<label>Password</label><input type="password" id="nPass">
+<label for="nPass">Password</label><input type="password" id="nPass" autocomplete="off">
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nRemember" style="width:auto;margin:0"> Remember password in desktop keyring</label>
 <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
   <button class="tb" onclick="scanNet()" style="background:var(--hv)">🔍 Scan LAN</button>
   <button class="tb" onclick="testHost()" style="background:var(--hv)">📡 Test Connection</button>
@@ -802,36 +805,82 @@ function showNetDlg(){document.getElementById('modals').innerHTML=`<div class="m
   <button class="tb" onclick="showMounted()" style="background:var(--hv)">📂 Show Mounted</button>
 </div>
 <div id="netStatus" style="font-size:12px;color:var(--t3);margin-top:8px;max-height:100px;overflow:auto;white-space:pre-wrap"></div>
-<div class="mbtns"><button class="mbtn s" onclick="clsMod()">Cancel</button><button class="mbtn p" onclick="saveNetLoc()">Add & Connect</button></div>
-</div></div>`}
+<div class="mbtns"><button class="mbtn s" onclick="clsMod()">Cancel</button><button class="mbtn p" id="nConnect" onclick="saveNetLoc()">${saved?'Connect':'Add & Connect'}</button></div>
+</div></div>`;
+  const dialog=document.getElementById('modals').firstElementChild;
+  if(saved){
+    dialog.dataset.location=saved.id;
+    for(const [field,value] of Object.entries({nType:saved.type,nName:saved.name,nHost:saved.host,nShare:saved.share,nDomain:saved.domain,nUser:saved.user})){
+      const el=document.getElementById(field);el.value=value||'';el.disabled=true;
+    }
+    document.getElementById('nRemember').checked=!!saved.remembered;
+    document.getElementById('nPass').focus();
+  }
+}
 function clsMod(){document.getElementById('modals').innerHTML=''}
 function netMsg(msg){const el=document.getElementById('netStatus');if(el)el.textContent=msg}
 async function scanNet(){netMsg('Scanning network...');const h=await api.netScan();if(h.length){netMsg('Found: '+h.map(x=>(x.hostname||'')+(x.address?' ('+x.address+')':'')).join(', '));if(h[0]&&h[0].address)document.getElementById('nHost').value=h[0].address}else netMsg('No SMB hosts found. Make sure your server has Samba/SMB enabled.')}
 async function testHost(){const host=document.getElementById('nHost').value;if(!host)return netMsg('Enter a host first');netMsg('Pinging '+host+'...');const r=await api.netTest(host);netMsg(r.ok?'✅ '+host+' is reachable!':'❌ '+host+' is not reachable. Check the IP address and make sure the server is on.')}
-async function showMounted(){netMsg('Checking mounted shares...');const m=await api.netListMounted();if(m.length){netMsg('Already mounted:\n'+m.map(x=>'• '+x.name).join('\n'));for(const x of m){if(!netLoc.locations.find(l=>l.mountPath===x.path)){netLoc.locations.push({type:'smb',name:x.name.split(',')[0].replace('smb-share:server=',''),host:'',share:'',mountPath:x.path});await api.saveCfg('networks',netLoc);renderSB()}}}else netMsg('No network shares currently mounted.')}
+function keepNetwork(loc){const i=netLoc.locations.findIndex(item=>item.id===loc.id);if(i<0)netLoc.locations.push(loc);else netLoc.locations[i]=loc;renderSB()}
+async function showMounted(){
+  netMsg('Checking mounted shares...');
+  const m=await api.netListMounted(), el=document.getElementById('netStatus');
+  if(!el)return;
+  el.textContent=m.length?'Already mounted (click to bookmark):':'No network shares currently mounted.';
+  for(const item of m){
+    const button=document.createElement('button');button.className='tb';button.textContent=item.name;
+    button.onclick=async()=>{const r=await api.netBookmarkMounted(item.name);if(!r.ok)return showNetFail(r);keepNetwork(r.location);clsMod();nav(r.location.mountPath)};
+    el.append(document.createElement('br'),button);
+  }
+}
 function curNetLoc(){return{type:document.getElementById('nType').value,name:document.getElementById('nName').value,host:document.getElementById('nHost').value.trim(),share:document.getElementById('nShare').value.trim(),domain:document.getElementById('nDomain').value||'WORKGROUP',user:document.getElementById('nUser').value,pass:document.getElementById('nPass').value}}
-// Windows-style failure handling: show the friendly message and focus the field the user must fix
-// (password on a bad-password/account error, share on a missing-share error) so they can retry.
-function showNetFail(r){netMsg('❌ '+(r.error||'Connection failed.')+(r.detail?('\n\n'+r.detail):''));if(r.code==='auth'||r.code==='account'||r.code==='pwexpired'){const p=document.getElementById('nPass');if(p){p.focus();try{p.select()}catch{}}}else if(r.code==='noshare'){const s=document.getElementById('nShare');if(s)s.focus()}else if(r.code==='offline'){const h=document.getElementById('nHost');if(h)h.focus()}}
-let _enumShares=[];
-async function pickShares(){const host=document.getElementById('nHost').value.trim();if(!host)return netMsg('Enter a host first');netMsg('Listing shares on '+host+'...');const r=await api.netEnumShares(curNetLoc());if(!r.ok)return showNetFail(r);_enumShares=r.shares||[];if(!_enumShares.length)return netMsg('No shares found on '+host+'.');const el=document.getElementById('netStatus');el.innerHTML='Shares on '+host+' — click one:<br>'+_enumShares.map((s,i)=>`<button class="tb" style="background:var(--hv);margin:3px 3px 0 0" onclick="useShare(${i})">📁 ${s.replace(/</g,'&lt;')}</button>`).join('')}
-function useShare(i){const s=_enumShares[i];if(s==null)return;document.getElementById('nShare').value=s;if(!document.getElementById('nName').value)document.getElementById('nName').value=s;netMsg('Selected share: '+s)}
-async function saveNetLoc(){const loc=curNetLoc();if(!loc.host)return netMsg('❌ Host is required');if(loc.type==='smb'&&!loc.share)return netMsg('❌ Share name is required — click "📁 Show Shares" to list them.');netMsg('Checking '+loc.host+'...');if(loc.type==='smb'){const probe=await api.netProbe(loc);if(!probe.ok)return showNetFail(probe)}netMsg('Connecting to '+loc.host+'...');const r=await api.netMount(loc);if(r.ok){loc.mountPath=r.mountPath;netLoc.locations.push(loc);await api.saveCfg('networks',netLoc);renderSB();clsMod();nav(r.mountPath)}else showNetFail(r)}
-async function rmNet(i){netLoc.locations.splice(i,1);await api.saveCfg('networks',netLoc);renderSB()}
+function showNetFail(r){netMsg('❌ '+(r.error||'Connection failed.')+(r.detail?('\n\n'+r.detail):''));if(['password','auth','account','pwexpired','denied'].includes(r.code)){const p=document.getElementById('nPass');if(p){p.focus();p.select()}}else if(r.code==='noshare'){document.getElementById('nShare')?.focus()}else if(r.code==='offline'){document.getElementById('nHost')?.focus()}}
+async function pickShares(){
+  const input=curNetLoc();if(!input.host)return netMsg('Enter a host first');
+  netMsg('Listing shares on '+input.host+'...');
+  const r=await api.netEnumShares(input), el=document.getElementById('netStatus');
+  if(!el)return;
+  if(!r.ok)return showNetFail(r);
+  el.textContent='Shares on '+input.host+' (click one):';
+  for(const share of r.shares||[]){
+    const button=document.createElement('button');button.className='tb';button.textContent='📁 '+share;
+    button.onclick=()=>{document.getElementById('nShare').value=share;const name=document.getElementById('nName');if(!name.value)name.value=share;netMsg('Selected share: '+share)};
+    el.append(document.createElement('br'),button);
+  }
+}
+async function saveNetLoc(){
+  const fields=curNetLoc(), dialog=document.getElementById('modals').firstElementChild;
+  const button=document.getElementById('nConnect');
+  if(!fields.host||!fields.share)return netMsg('Enter a host and share name first.');
+  const remember=document.getElementById('nRemember').checked;
+  if(remember&&!fields.user)return netMsg('Enter a username to remember a password.');
+  button.disabled=true;netMsg('Connecting to '+fields.host+'...');
+  try{
+    const r=await api.netConnect({...fields,id:dialog.dataset.location,remember});
+    if(!r.ok){if(dialog.isConnected)showNetFail(r);return}
+    keepNetwork(r.location);
+    if(!dialog.isConnected)return;
+    clsMod();nav(r.location.mountPath);
+    if(r.warning)alert(r.warning);
+  }finally{button.disabled=false}
+}
+async function rmNet(i){
+  const loc=netLoc.locations[i];if(!loc)return;
+  const r=await api.netRemove(loc.id);
+  if(!r.ok){alert(r.error);return}
+  netLoc.locations=netLoc.locations.filter(item=>item.id!==loc.id);renderSB();
+}
 async function mountNet(i){
-  const loc=netLoc.locations[i];
-  // If we have a saved mountPath that still exists, go directly there
-  if(loc.mountPath){try{await api.stat(loc.mountPath);nav(loc.mountPath);return}catch{}}
-  // Otherwise try to (re)mount — like Windows reconnecting a mapped drive on access.
-  const r=await api.netMount(loc);
-  if(r.ok){loc.mountPath=r.mountPath;await api.saveCfg('networks',netLoc);nav(r.mountPath)}
-  else if(r.code==='auth'||r.code==='account'){showNetDlg();const set=(id,v)=>{const e=document.getElementById(id);if(e&&v!=null)e.value=v};set('nName',loc.name);set('nHost',loc.host);set('nShare',loc.share);set('nDomain',loc.domain);set('nUser',loc.user);showNetFail(r)}
-  else alert('Could not connect to '+(loc.name||loc.host)+':\n\n'+(r.error||'')+(r.detail?('\n\n'+r.detail):''))
+  const loc=netLoc.locations[i];if(!loc)return;
+  const r=await api.netConnect({id:loc.id});
+  if(r.ok){keepNetwork(r.location);nav(r.location.mountPath)}
+  else if(['password','auth','account','pwexpired','denied'].includes(r.code)){showNetDlg(loc);showNetFail(r)}
+  else alert('Could not connect to '+(loc.name||loc.host)+':\n\n'+(r.error||'')+(r.detail?('\n\n'+r.detail):''));
 }
 
 // ═══ DRAG & DROP (pane-aware) ═══
-// Resolve a dropped File to an absolute path (E28: File.path; future-proofed via preload).
-function droppedPath(f){ try{ return api.pathForFile(f); }catch{ return f&&f.path; } }
+// Resolve a dropped File to an absolute path via the preload bridge.
+function droppedPath(f){ try{ return api.pathForFile(f); }catch{ return ''; } }
 
 // EXTERNAL drops (from Nemo, desktop, other apps) onto a folder tile — real HTML5 drag events.
 function dov(ev){ev.preventDefault();ev.dataTransfer.dropEffect='copy';ev.currentTarget.classList.add('dov')}
@@ -969,7 +1018,7 @@ async function showOpenWith(p){
   hideCtx();const apps=await api.getAppsForFile(p);
   if(!apps.length){alert('No applications found for this file type');return}
   const m=document.getElementById('ctx');let h='<div style="padding:6px 16px;font-size:11px;color:var(--t3);font-weight:600">OPEN WITH</div>';
-  for(const app of apps){h+=`<button class="ci" onclick="api.openWith('${esc(p)}','${esc(app.desktop)}');hideCtx()">${app.isDefault?'⭐ ':''} ${app.name}</button>`}
+  for(const app of apps){h+=`<button class="ci" onclick="api.openWith('${esc(p)}','${esc(app.desktop)}');hideCtx()">${app.isDefault?'⭐ ':''} ${escAttr(app.name)}</button>`}
   h+='<div class="csp"></div><button class="ci" onclick="api.openFile(\''+esc(p)+'\');hideCtx()">🚀 System Default</button>';
   m.innerHTML=h;m.style.display='block'}
 
@@ -1030,7 +1079,7 @@ function typeAhead(ch){
 
 function showDebugLog(){
   const last50=debugLines.slice(-50).map(d=>JSON.stringify(d)).join('\n');
-  document.getElementById('modals').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)clsMod()"><div class="modal" style="width:600px;max-height:80vh;overflow:auto"><h3>🐛 Thumbnail Debug Log (last 50)</h3><pre style="font-size:11px;color:var(--t2);white-space:pre-wrap;max-height:50vh;overflow:auto;background:var(--hv);padding:8px;border-radius:4px">${last50||'No events logged yet'}</pre><div class="mbtns"><button class="mbtn s" onclick="clearThumbCache()">🗑️ Clear Thumb Cache</button><button class="mbtn s" onclick="clsMod()">Close</button></div></div></div>`;
+  document.getElementById('modals').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)clsMod()"><div class="modal" style="width:600px;max-height:80vh;overflow:auto"><h3>🐛 Thumbnail Debug Log (last 50)</h3><pre style="font-size:11px;color:var(--t2);white-space:pre-wrap;max-height:50vh;overflow:auto;background:var(--hv);padding:8px;border-radius:4px">${escAttr(last50||'No events logged yet')}</pre><div class="mbtns"><button class="mbtn s" onclick="clearThumbCache()">🗑️ Clear Thumb Cache</button><button class="mbtn s" onclick="clsMod()">Close</button></div></div></div>`;
 }
 
 async function clearThumbCache(){

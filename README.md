@@ -237,10 +237,10 @@ See [TESTING.md](TESTING.md) for a verification checklist.
 | Component | Minimum |
 |-----------|---------|
 | OS | Linux Mint 21+, Ubuntu 22.04+, or any Debian-based distro |
-| Node.js | 18+ (installer will set up v20 if missing) |
+| Node.js | 22.12+ and npm |
 | RAM | 4 GB (8+ recommended for large image folders) |
 | GPU | Any (nativeImage uses GPU acceleration when available) |
-| Optional | ffmpeg (for video thumbnails), smbclient (for network shares) |
+| Optional | ffmpeg (video thumbnails), smbclient (SMB probing), secret-tool + a working Secret Service (remembering SMB passwords) |
 
 **Tested on**: Linux Mint 22.2 Cinnamon, AMD Ryzen 5 2600, GTX 1070 Ti, 16 GB RAM
 
@@ -248,34 +248,26 @@ See [TESTING.md](TESTING.md) for a verification checklist.
 
 ## Installation
 
-### Quick Install
-
-```bash
-# Download
-wget https://github.com/ssfahim/fluent-explorer/releases/download/v1.0.0/fluent-explorer-v1.0.0.tar.gz
-
-# Extract and install
-tar xzf fluent-explorer-v1.0.0.tar.gz
-cd winex9
-chmod +x install.sh
-./install.sh
-```
-
-### From Source
+### From source (no system changes)
 
 ```bash
 git clone https://github.com/ssfahim/fluent-explorer.git
 cd fluent-explorer
-chmod +x install.sh
-./install.sh
+npm ci
+npm test
+npm exec -- electron --version  # Fetches the pinned runtime before an offline launch
+npm start
+# Or launch the separate photo viewer:
+npm run photos
 ```
 
-The installer will:
-1. Install Node.js 20 (if not present)
-2. Install ffmpeg and smbclient (if not present)
-3. Install Electron 28
-4. Create desktop launchers for both apps
-5. Set up the thumbnail cache directory
+On Mint/Ubuntu, `./install.sh` is optional and adds user-local desktop launchers. It uses `apt-get` for missing system helpers; on Fedora use the source steps above instead. On Mint/Ubuntu, install `libsecret-tools` to use the keyring option. On Fedora, the relevant packages are `samba-client`, `cifs-utils`, `gvfs-smb` (userspace mounts) and `libsecret` (for `secret-tool`). A desktop session with an available Secret Service provider is needed for persistent password storage. For the emoji toolbar and folder icons, install Noto Color Emoji if the icons show as boxes (`fonts-noto-color-emoji` on Mint/Ubuntu, `google-noto-color-emoji-fonts` on Fedora).
+
+### SMB passwords
+
+By default, a successful connection keeps the password only for the current app session. To keep it across restarts, opt in to **Remember password in desktop keyring**. This uses `secret-tool` and the desktop's Secret Service (e.g. GNOME Keyring or a KDE Wallet session with Secret Service enabled). If the keyring cannot be used, the app displays a warning and does not save the submitted password to disk. Removing a remembered bookmark also removes its keyring password.
+
+On first run, the app retains existing network bookmarks but drops any plaintext passwords in the current or legacy network config. Enter the password again if prompted. This cannot remove old copies from backups or filesystem snapshots. For helpers that require a credentials file, the app uses a private, short-lived file, in the per-user runtime directory when available; a forced termination can prevent cleanup.
 
 ### Launch
 
@@ -373,7 +365,7 @@ fluent-explorer/
 | `~/.config/winex-settings.json` | Theme, icon size |
 | `~/.config/winex-bookmarks.json` | Favourites and bookmarks |
 | `~/.config/winex-sortprefs.json` | Per-folder sort preferences |
-| `~/.config/winex-networks.json` | Network share locations |
+| `~/.config/winex-networks.json` | Network bookmark metadata (no passwords) |
 | `~/.config/winex-session.json` | Last session (open tabs) |
 | `~/.cache/winex-thumbs/` | Thumbnail cache (SHA-256 keyed) |
 | `~/.cache/winex-debug.log` | Debug log (thumbnail events) |

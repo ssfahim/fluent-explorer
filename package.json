@@ -3,7 +3,18 @@
   "version": "1.10.2",
   "description": "Windows 11 File Manager & Photo Viewer for Linux Mint",
   "main": "main.js",
-  "scripts": { "start": "electron .", "photos": "electron . --photos" },
-  "dependencies": { "sharp": "^0.34.0" },
-  "devDependencies": { "electron": "^28.0.0" }
+  "scripts": {
+    "start": "electron .",
+    "photos": "electron . --photos",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
 }

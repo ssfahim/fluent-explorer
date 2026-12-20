@@ -1,8 +1,7 @@
 const { contextBridge, ipcRenderer, webUtils, webFrame } = require('electron');
 contextBridge.exposeInMainWorld('api', {
-  // Resolve a dropped File → absolute path. Electron 28 still has File.path;
-  // webUtils.getPathForFile is the forward-compatible path (required from E32+).
-  pathForFile: f => { try { return webUtils.getPathForFile(f); } catch { return f && f.path; } },
+  // Resolve a native dropped file; browser-created File objects have no filesystem path.
+  pathForFile: f => webUtils.getPathForFile(f),
   readdir: p => ipcRenderer.invoke('fs:readdir', p),
   readdirPaged: (p, off, lim) => ipcRenderer.invoke('fs:readdirPaged', p, off, lim),
   listImages: p => ipcRenderer.invoke('fs:listImages', p),
@@ -60,8 +59,10 @@ contextBridge.exposeInMainWorld('api', {
   memorySave: d => ipcRenderer.invoke('memory:save', d),
   memoryCacheFolder: p => ipcRenderer.invoke('memory:cacheFolder', p),
   memorySyncFolder: p => ipcRenderer.invoke('memory:syncFolder', p),
-  netMount: l => ipcRenderer.invoke('net:mount', l),
-  netProbe: l => ipcRenderer.invoke('net:probe', l),
+  netLocations: () => ipcRenderer.invoke('net:list'),
+  netConnect: l => ipcRenderer.invoke('net:connect', l),
+  netRemove: id => ipcRenderer.invoke('net:remove', id),
+  netBookmarkMounted: name => ipcRenderer.invoke('net:bookmarkMounted', name),
   netEnumShares: l => ipcRenderer.invoke('net:enumShares', l),
   netScan: () => ipcRenderer.invoke('net:scan'),
   netTest: h => ipcRenderer.invoke('net:test', h),

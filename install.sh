@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -eo pipefail
 APP="$HOME/.local/share/win-explorer"
 APPS="$HOME/.local/share/applications"
 echo "╔════════════════════════════════════════════════╗"
@@ -8,10 +8,9 @@ echo "║  Faster SMB, fixed history, clipboard interop  ║"
 echo "╚════════════════════════════════════════════════╝"
 
 echo "[1/5] Checking Node.js..."
-if ! command -v node &>/dev/null; then
-  echo "  → Installing Node.js 20..."
-  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-  sudo apt-get install -y nodejs
+if ! command -v npm >/dev/null || ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(!(major > 22 || major === 22 && minor >= 12))' 2>/dev/null; then
+  echo "Node.js 22.12+ and npm are required. Install them before running this script." >&2
+  exit 1
 fi
 echo "  ✓ Node $(node -v)"
 
@@ -31,13 +30,15 @@ echo "  ✓ ffmpeg, smbclient, cifs-utils, clipboard tools"
 echo "[3/5] Copying files..."
 DIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$APP"
-for f in package.json main.js preload.js explorer.html photos.html icon.svg uninstall.sh LICENSE README.md; do
+for f in package.json package-lock.json main.js network-credentials.js preload.js explorer.html photos.html icon.svg uninstall.sh LICENSE README.md; do
   [ -f "$DIR/$f" ] && cp "$DIR/$f" "$APP/"
 done
 
 echo "[4/5] Installing Electron + sharp..."
 cd "$APP"
-npm install 2>&1 | tail -5
+npm ci
+# Electron 45 fetches its pinned binary lazily; do so now, rather than from the desktop launcher.
+npm exec -- electron --version
 echo "  ✓ Dependencies installed"
 
 echo "[5/5] Creating launchers..."
