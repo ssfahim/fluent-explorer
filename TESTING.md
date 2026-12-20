@@ -22,9 +22,12 @@ piping was unreliable; auth now uses a proper pre-flight + kernel mount with cre
       password (it now goes through a temp 600 credentials file, not the command line).
 - [ ] Guest shares (empty username) still mount.
 
-> Still TODO (next iteration, agreed): store passwords in the keyring via `secret-tool` (today they're
-> still in `~/.config/winex-networks.json`), "reconnect at sign-in" auto-mount on launch, sidebar
-> online/offline indicator, and the full Windows-style dialog redesign.
+- [ ] Add an authenticated SMB share with **Remember password in desktop keyring** unchecked. The bookmark survives a restart; unmount before reconnecting to verify it prompts for the password.
+- [ ] Repeat with the box checked and an unlocked Secret Service. Unmount and relaunch; reconnect without retyping. Remove the bookmark and confirm its secret is gone from the keyring.
+- [ ] Repeat with no Secret Service available: connecting still works, but a warning explains that the submitted password was not saved.
+- [ ] Start an isolated profile with sample passwords in the current and legacy network bookmark files. Bookmarks are retained and neither configured file contains the old password after launch. Never use a real password as a test fixture.
+
+> Still TODO: "reconnect at sign-in" auto-mount, sidebar online/offline indicator, and the full Windows-style dialog redesign.
 
 ## v1.9.8 — the ACTUAL recurring crash: filmstrip thumbnails decoding in main
 1.9.7 proved memory/GPU are now flat (~10 GB free, GPU ~260 MB), yet it still died at the *same*

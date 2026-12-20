@@ -27,7 +27,8 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const { pathToFileURL, fileURLToPath } = require('url');
-const { exec, spawn, execSync } = require('child_process');
+const { exec, execFile, spawn, execSync } = require('child_process');
+const { metadata, networkConfig, keyring, identity, validCredential, withCredsFile } = require('./network-credentials');
 
 // ── Linux desktop clipboard interop helpers (Nemo/Nautilus/Thunar) ──
 const IS_WAYLAND = process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY;
@@ -232,12 +233,18 @@ function wireFullScreen(win) {
   win.on('leave-full-screen', () => send(false));
 }
 
+function lockWindowNavigation(win) {
+  win.webContents.on('will-navigate', event => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+}
+
 function createExplorerWindow() {
   explorerWin = new BrowserWindow({
     width: 1280, height: 820, minWidth: 800, minHeight: 500, frame: false,
-    webPreferences: { nodeIntegration: false, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
     icon: path.join(__dirname, 'icon.svg'), backgroundColor: '#f3f3f3'
   });
+  lockWindowNavigation(explorerWin);
   explorerWin.loadFile('explorer.html');
   guardReload(explorerWin);
   wireFullScreen(explorerWin);
@@ -247,7 +254,7 @@ function createExplorerWindow() {
 function createPhotosWindow(folder, imagePath, sortedImagePaths) {
   const win = new BrowserWindow({
     width: 1100, height: 750, minWidth: 700, minHeight: 500, frame: false,
-    webPreferences: { nodeIntegration: false, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
     icon: path.join(__dirname, 'icon.svg'), backgroundColor: '#111111'
   });
   // Store the sorted list BEFORE loading — Photos will request it on init, keyed to THIS
@@ -255,6 +262,7 @@ function createPhotosWindow(folder, imagePath, sortedImagePaths) {
   if (sortedImagePaths && sortedImagePaths.length) {
     pendingPhotosDataByWin.set(win.id, { sortedPaths: sortedImagePaths, startImage: imagePath });
   }
+  lockWindowNavigation(win);
   win.loadFile('photos.html', { query: { folder: folder || '', image: imagePath || '' } });
   guardReload(win);
   wireFullScreen(win);
@@ -290,14 +298,13 @@ app.whenReady().then(() => {
   // its own shortcuts from the renderer; the only menu-provided one we want (refresh) is handled
   // via guardReload → 'fx:refresh'.
   Menu.setApplicationMenu(null);
-  // Register protocol to serve local files — more reliable than file:// which gets blocked by CSP
-  protocol.registerFileProtocol('localthumb', (request, callback) => {
-    // URL format: localthumb://FILEPATH
-    let fp = request.url.slice('localthumb://'.length);
-    fp = decodeURIComponent(fp);
-    // Handle Windows-style double-slash or leading slash
-    if (fp.startsWith('/')) callback({ path: fp });
-    else callback({ path: '/' + fp });
+  // Use file-URL escaping before handing paths to Chromium (spaces, #, %, Unicode).
+  protocol.handle('localthumb', request => {
+    try {
+      const url = new URL(request.url);
+      if (url.host !== 'file' || !url.pathname.startsWith('/')) return new Response(null, { status: 400 });
+      return net.fetch(`file://${url.pathname}`);
+    } catch { return new Response(null, { status: 400 }); }
   });
   if (isPhotosOnly) createPhotosWindow(process.argv[3] || path.join(HOME, 'Pictures'), process.argv[4] || '');
   else createExplorerWindow();
@@ -579,7 +586,7 @@ ipcMain.handle('fs:generateThumbBatch', async (_, paths, batchId) => {
     const hash = hashPath(fp);
     const cp = path.join(CACHE, hash + '.jpg');
     // On disk?
-    try { await fs.promises.access(cp); const url = 'localthumb://' + cp; thumbMemCache.set(fp, url); results[rawPath] = url; continue; } catch {}
+    try { await fs.promises.access(cp); const url = localImageUrl(cp); thumbMemCache.set(fp, url); results[rawPath] = url; continue; } catch {}
     // Check resources
     const res = getResUsage();
     if (res.freeMB < 300 || res.rssMB > 1000) {
@@ -613,7 +620,7 @@ ipcMain.handle('fs:generateThumbBatch', async (_, paths, batchId) => {
         const ok = await generateThumbFile(fp, cp);
         if (!ok) { thumbMemCache.set(fp, null); results[rawPath] = null; dbg({ event: 'thumb_error', path: fp, error: 'decode failed (sharp+nativeImage)' }); continue; }
       }
-      const url = 'localthumb://' + cp;
+      const url = localImageUrl(cp);
       thumbMemCache.set(fp, url);
       results[rawPath] = url;
     } catch (e) {
@@ -643,10 +650,10 @@ ipcMain.handle('fs:getThumb', async (_, filePath) => {
   if (thumbMemCache.has(fp)) return thumbMemCache.get(fp);
   const hash = hashPath(fp);
   const cp = path.join(CACHE, hash + '.jpg');
-  try { await fs.promises.access(cp); const url = 'localthumb://' + cp; thumbMemCache.set(fp, url); return url; } catch {}
+  try { await fs.promises.access(cp); const url = localImageUrl(cp); thumbMemCache.set(fp, url); return url; } catch {}
   const ok = await generateThumbFile(fp, cp);
   if (!ok) { thumbMemCache.set(fp, null); return null; }
-  const url = 'localthumb://' + cp;
+  const url = localImageUrl(cp);
   thumbMemCache.set(fp, url);
   return url;
 });
@@ -656,17 +663,21 @@ ipcMain.handle('fs:getVideoThumb', async (_, vp) => {
   if (thumbMemCache.has(fp)) return thumbMemCache.get(fp);
   const hash = hashPath(fp);
   const cp = path.join(CACHE, 'v_' + hash + '.jpg');
-  try { await fs.promises.access(cp); const url = 'localthumb://' + cp; thumbMemCache.set(fp, url); return url; } catch {}
+  try { await fs.promises.access(cp); const url = localImageUrl(cp); thumbMemCache.set(fp, url); return url; } catch {}
   try { execSync('which ffmpeg', { stdio: 'ignore' }); } catch { return null; }
   return new Promise(resolve => {
     const p = spawn('ffmpeg', ['-i', fp, '-ss', '2', '-vframes', '1', '-vf', 'scale=200:-1', '-q:v', '8', '-y', cp], { stdio: 'ignore', timeout: 6000 });
-    p.on('close', code => { const url = code === 0 ? 'localthumb://' + cp : null; thumbMemCache.set(fp, url); resolve(url); });
+    p.on('close', code => { const url = code === 0 ? localImageUrl(cp) : null; thumbMemCache.set(fp, url); resolve(url); });
     p.on('error', () => resolve(null));
     setTimeout(() => { try { p.kill(); } catch {} }, 6000);
   });
 });
 
-ipcMain.handle('fs:imageUrl', (_, p) => 'localthumb://' + normPath(p));
+function localImageUrl(file) {
+  return `localthumb://file${pathToFileURL(file).pathname}`;
+}
+
+ipcMain.handle('fs:imageUrl', (_, p) => localImageUrl(normPath(p)));
 
 // Display-sized image for the viewer. Decoding the FULL-resolution original for every photo is what
 // exhausted memory when scrubbing (a 12MP photo = ~48MB decoded; a few hundred of those = OOM crash).
@@ -706,7 +717,7 @@ async function resolveDisplayPath(filePath) {
   return fp;
 }
 
-ipcMain.handle('fs:getDisplayImage', async (_, filePath) => 'localthumb://' + await resolveDisplayPath(filePath));
+ipcMain.handle('fs:getDisplayImage', async (_, filePath) => localImageUrl(await resolveDisplayPath(filePath)));
 
 // Return image BYTES for the viewer to decode in the RENDERER (Chromium codecs) via
 // createImageBitmap()+close(). Two wins over the old approach:
@@ -829,11 +840,11 @@ const LEGACY_CONFIG_NAMES = {
   'bookmarks': ['win-explorer-bookmarks.json', 'winex-bookmarks.json'],
   'settings': ['win-explorer-settings.json', 'winex-settings.json'],
   'sortprefs': ['win-explorer-sortprefs.json', 'winex-sortprefs.json'],
-  'networks': ['win-explorer-networks.json', 'winex-networks.json'],
   'session': ['win-explorer-session.json', 'winex-session.json'],
 };
 
 ipcMain.handle('cfg:load', async (_,n,def) => {
+  if (!Object.hasOwn(LEGACY_CONFIG_NAMES, n)) return def;
   // Try current filename first
   try { return JSON.parse(await fs.promises.readFile(cfgFile(n),'utf8')); } catch {}
   // Try legacy filenames
@@ -850,7 +861,7 @@ ipcMain.handle('cfg:load', async (_,n,def) => {
   }
   return def;
 });
-ipcMain.handle('cfg:save', async (_,n,d) => { try{await fs.promises.writeFile(cfgFile(n),JSON.stringify(d,null,2));return{ok:1}}catch{return{ok:0}} });
+ipcMain.handle('cfg:save', async (_,n,d) => { if (!Object.hasOwn(LEGACY_CONFIG_NAMES, n)) return {ok:0}; try{await fs.promises.writeFile(cfgFile(n),JSON.stringify(d,null,2));return{ok:1}}catch{return{ok:0}} });
 
 // ══════════════ SESSION SAVE/RESTORE ══════════════
 ipcMain.handle('session:save', async (_, data) => {
@@ -900,22 +911,12 @@ function classifySmbError(text) {
   return null;
 }
 
-// Write a mode-600 temp credentials file (consumed by both smbclient -A and mount.cifs credentials=)
-// and guarantee it's deleted. This keeps the password OUT of the process argv/environment (visible
-// in /proc to other users) — the previous code passed password=... on the mount command line.
-async function withCredsFile(user, pass, domain, fn) {
-  const tmp = path.join(os.tmpdir(), `winex-smbcreds-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  const body = `username=${user || ''}\npassword=${pass || ''}\ndomain=${domain || ''}\n`;
-  await fs.promises.writeFile(tmp, body, { mode: 0o600 });
-  try { return await fn(tmp); } finally { try { await fs.promises.unlink(tmp); } catch {} }
-}
-
 // Pre-flight authentication with smbclient. Unlike mount.cifs (which collapses everything to errno
 // 13/EACCES), smbclient reports the precise NT_STATUS, so we can tell a wrong password apart from a
 // permission problem or a missing share — exactly what Windows shows in its re-prompt dialog.
 function smbProbe(loc) {
   const guest = !loc.user;
-  return withCredsFile(loc.user, loc.pass, loc.domain, authfile => new Promise(resolve => {
+  return withCredsFile(loc, authfile => new Promise(resolve => {
     const args = [`//${loc.host}/${loc.share}`,
       '--option=client min protocol=SMB2', '--option=client max protocol=SMB3',
       '-d', '0', '-c', 'quit'];
@@ -923,32 +924,35 @@ function smbProbe(loc) {
     const p = spawn('smbclient', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let so = '', se = '';
     p.stdout.on('data', d => so += d); p.stderr.on('data', d => se += d);
-    const to = setTimeout(() => { try { p.kill(); } catch {} resolve({ ok: 0, code: 'offline', error: 'Timed out contacting the server.' }); }, 12000);
+    const to = setTimeout(() => p.kill('SIGKILL'), 12000);
     p.on('close', code => {
       clearTimeout(to);
       if (code === 0) return resolve({ ok: 1 });
-      const cls = classifySmbError(se + so) || { code: 'unknown', error: (se || so || 'Could not connect to the share.').trim() };
-      resolve({ ok: 0, ...cls, raw: (se || so).trim() });
+      if (code === null) return resolve({ ok: 0, code: 'offline', error: 'Timed out contacting the server.' });
+      const cls = classifySmbError(se + so) || { code: 'unknown', error: 'Could not authenticate to the share.' };
+      resolve({ ok: 0, ...cls });
     });
-    p.on('error', e => { clearTimeout(to); resolve({ ok: 0, code: 'nosmbclient', error: 'smbclient is not installed.', raw: e.message }); });
+    p.on('error', () => { clearTimeout(to); resolve({ ok: 0, code: 'nosmbclient', error: 'smbclient is not installed.' }); });
   }));
 }
 
 // Enumerate the (non-admin) shares on a host — what Windows shows when you type just \\server.
 ipcMain.handle('net:enumShares', async (_, loc) => {
+  if (!networkInput(loc, false)) return badNetworkInput;
   if (!hasCmd('smbclient')) return { ok: 0, code: 'nosmbclient', error: 'smbclient is not installed (sudo apt install smbclient).' };
   const reachable = await tcpProbe(loc.host, 445, 3000) || await tcpProbe(loc.host, 139, 2000);
   if (!reachable) return { ok: 0, code: 'offline', error: `Can't reach ${loc.host} (offline or SMB blocked).` };
   const guest = !loc.user;
-  return withCredsFile(loc.user, loc.pass, loc.domain, authfile => new Promise(resolve => {
+  return withCredsFile(loc, authfile => new Promise(resolve => {
     const args = ['-L', `//${loc.host}`, '-g', '--option=client min protocol=SMB2', '-d', '0'];
     if (guest) args.push('-N'); else args.push('-A', authfile);
     const p = spawn('smbclient', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let so = '', se = '';
     p.stdout.on('data', d => so += d); p.stderr.on('data', d => se += d);
-    const to = setTimeout(() => { try { p.kill(); } catch {} resolve({ ok: 0, code: 'offline', error: 'Timed out listing shares.' }); }, 12000);
-    p.on('close', () => {
+    const to = setTimeout(() => p.kill('SIGKILL'), 12000);
+    p.on('close', code => {
       clearTimeout(to);
+      if (code === null) return resolve({ ok: 0, code: 'offline', error: 'Timed out listing shares.' });
       const shares = [];
       for (const line of so.split('\n')) {
         const parts = line.split('|');                       // "Disk|name|comment"
@@ -964,22 +968,22 @@ ipcMain.handle('net:enumShares', async (_, loc) => {
 });
 
 // Pre-flight check the renderer calls before mounting → precise, Windows-like feedback.
-ipcMain.handle('net:probe', async (_, loc) => {
+async function probeNetwork(loc) {
   if (!loc || loc.type !== 'smb') return { ok: 1 };
   const reachable = await tcpProbe(loc.host, 445, 3000) || await tcpProbe(loc.host, 139, 2000);
   if (!reachable) return { ok: 0, code: 'offline', error: `Can't reach ${loc.host}. The server may be offline, or SMB (port 445) is blocked.` };
   if (!loc.share) return { ok: 1, reachable: true };          // host is up; share enumeration is separate
   if (!hasCmd('smbclient')) return { ok: 1, reachable: true, note: 'smbclient not installed — skipping auth pre-check.' };
   return smbProbe(loc);
-});
+}
 
 function runProc(cmd, args, ms) {
   return new Promise(resolve => {
     const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let so = '', se = '';
     p.stdout.on('data', d => so += d); p.stderr.on('data', d => se += d);
-    const to = setTimeout(() => { try { p.kill(); } catch {} resolve({ ok: 0, error: 'mount timed out (server slow or offline)' }); }, ms);
-    p.on('close', code => { clearTimeout(to); code === 0 ? resolve({ ok: 1 }) : resolve({ ok: 0, error: (se || so || `${cmd} exited ${code}`).trim() }); });
+    const to = setTimeout(() => p.kill('SIGKILL'), ms);
+    p.on('close', code => { clearTimeout(to); code === 0 ? resolve({ ok: 1 }) : resolve({ ok: 0, error: code === null ? 'mount timed out (server slow or offline)' : (se || so || `${cmd} exited ${code}`).trim() }); });
     p.on('error', e => { clearTimeout(to); resolve({ ok: 0, error: `${cmd} not found: ${e.message}` }); });
   });
 }
@@ -995,7 +999,7 @@ async function mountCifs(loc) {
   try { fs.mkdirSync(mountPoint, { recursive: true }); } catch {}
   const perf = `uid=${uid},gid=${gid},iocharset=utf8,cache=loose,actimeo=30,rsize=1048576,wsize=1048576`;
 
-  return withCredsFile(loc.user, loc.pass, loc.domain || 'WORKGROUP', async credfile => {
+  return withCredsFile(loc, async credfile => {
     let lastErr = 'mount failed';
     for (const vers of ['3.1.1', '3.0', '2.1']) {
       const opts = guest
@@ -1010,34 +1014,30 @@ async function mountCifs(loc) {
       lastErr = r.error;
       const cls = classifySmbError(r.error);
       // Auth/permission/share errors won't be fixed by trying a different dialect — stop now.
-      if (cls && ['auth', 'denied', 'noshare', 'account', 'pwexpired'].includes(cls.code)) return { ok: 0, ...cls, raw: r.error };
+      if (cls && ['auth', 'denied', 'noshare', 'account', 'pwexpired'].includes(cls.code)) return { ok: 0, ...cls };
     }
     const cls = classifySmbError(lastErr) || { code: 'proto', error: 'Could not mount the share (no compatible SMB dialect / mount.cifs failed).' };
-    return { ok: 0, ...cls, raw: lastErr };
+    return { ok: 0, ...cls };
   });
 }
 
 // FALLBACK backend: GVFS (gio) — userspace, no root prompt, but slower with awkward /run/user paths.
-function mountGio(loc, gvfsGuesses, uid) {
+function mountGio(loc, gvfsGuesses) {
   const { host, share, domain } = loc, user = loc.user || '', pass = loc.pass || '';
-  const smbUrl = `smb://${host}/${share}`;
+  const smbUrl = `smb://${host}/${encodeURIComponent(share)}`;
   return new Promise(resolve => {
     const args = ['mount']; if (!user) args.push('-a'); args.push(smbUrl);
     const proc = spawn('gio', args, { stdio: ['pipe', 'pipe', 'pipe'] });
     let so = '', se = '';
     proc.stdout.on('data', d => so += d); proc.stderr.on('data', d => se += d);
-    if (user) { try { proc.stdin.write(`${user}\n${domain || 'WORKGROUP'}\n${pass}\n`); proc.stdin.end(); } catch {} }
+    proc.stdin.on('error', () => {});
+    proc.stdin.end(user ? `${user}\n${domain || 'WORKGROUP'}\n${pass}\n` : undefined);
     const to = setTimeout(() => { try { proc.kill(); } catch {} resolve({ ok: 0, code: 'offline', error: 'gio mount timed out (15s).' }); }, 15000);
     proc.on('close', code => {
       clearTimeout(to);
       if (code === 0 || /already mounted/i.test(se)) {
         for (const mp of gvfsGuesses) { try { fs.accessSync(mp); return resolve({ ok: 1, mountPath: mp, via: 'gvfs' }); } catch {} }
-        try {
-          const base = `/run/user/${uid}/gvfs`;
-          const m = fs.readdirSync(base).find(e => e.includes(host) || e.includes(host.toLowerCase()));
-          if (m) return resolve({ ok: 1, mountPath: path.join(base, m), via: 'gvfs' });
-        } catch {}
-        return resolve({ ok: 0, code: 'unknown', error: 'gio mounted but the path was not found under /run/user/' + uid + '/gvfs/.' });
+        return resolve({ ok: 0, code: 'unknown', error: 'gio mounted but the path was not found under /run/user/' + process.getuid() + '/gvfs/.' });
       }
       const cls = classifySmbError(se + so) || { code: 'unknown', error: (se || so || `gio mount failed (code ${code})`).trim() };
       resolve({ ok: 0, ...cls });
@@ -1066,8 +1066,8 @@ async function mountSmb(loc) {
 
   // PRIMARY: mount.cifs. FALLBACK: gio/GVFS.
   const cifs = await mountCifs(loc);
-  if (cifs.ok) return cifs;
-  const gio = await mountGio(loc, gvfsGuesses, uid);
+  if (cifs.ok || ['auth', 'denied', 'noshare', 'account', 'pwexpired'].includes(cifs.code)) return cifs;
+  const gio = await mountGio(loc, gvfsGuesses);
   if (gio.ok) return gio;
 
   // Prefer the more specific reason for the UI (auth/denied/noshare over a generic gio failure).
@@ -1076,29 +1076,130 @@ async function mountSmb(loc) {
     detail: `mount.cifs: ${cifs.error}\nGVFS: ${gio.error}` };
 }
 
-// Network
-ipcMain.handle('net:mount', async (_, loc) => {
-  if (loc.type === 'smb') return mountSmb(loc);
+// Saved locations are managed in the main process. The renderer gets metadata only.
+const savedNetworks = networkConfig(cfgFile('networks'), path.join(CFG, 'win-explorer-networks.json'));
+const sessionPasswords = new Map();
+const badNetworkInput = { ok: 0, code: 'badinput', error: 'Enter a valid host, share and credentials.' };
+const failedNetworkConfig = { ok: 0, code: 'config', error: 'Could not read or save network locations. Check permissions on the config directory.' };
+const needsPassword = { ok: 0, code: 'password', error: 'Enter the password for this share.' };
 
-  if (loc.type === 'nfs') {
-    const mountPoint = `/tmp/winex-nfs-${loc.host}-${(loc.share||'').replace(/[^a-zA-Z0-9]/g, '_')}`;
-    try { fs.mkdirSync(mountPoint, { recursive: true }); } catch {}
-    return new Promise(resolve => {
-      exec(`mount -t nfs "${loc.host}:${loc.share}" "${mountPoint}"`, { timeout: 15000 }, (err) => {
-        if (!err) resolve({ ok: 1, mountPath: mountPoint });
-        else resolve({ ok: 0, error: err.message + '\n\nTip: Try manually: sudo mount -t nfs ' + loc.host + ':' + loc.share + ' ' + mountPoint });
-      });
+function networkInput(loc, requireShare = true) {
+  // Hostnames / IPv4. SMB paths use //hostname/share and the share must be one component.
+  return loc && ['smb', 'nfs'].includes(loc.type) && typeof loc.host === 'string' &&
+    /^(?=.{1,253}$)[a-z0-9][a-z0-9._-]*$/i.test(loc.host) &&
+    (!requireShare || (typeof loc.share === 'string' && loc.share.length > 0 &&
+      loc.share.length <= 255 && (loc.type === 'nfs'
+        ? loc.share.startsWith('/') && !/[\x00-\x1f]/.test(loc.share)
+        : !/[\\/\x00-\x1f]/.test(loc.share) && !['.', '..'].includes(loc.share)))) &&
+    [loc.user ?? '', loc.domain ?? '', loc.pass ?? ''].every(validCredential);
+}
+
+async function knownMount(loc) {
+  // stat() alone also succeeds on an empty mount point left after unmounting.
+  const mp = loc.mountPath;
+  if (!mp) return false;
+  try {
+    if (mp.startsWith(`/run/user/${process.getuid()}/gvfs/`)) {
+      return (await fs.promises.stat(mp)).isDirectory();
+    }
+    const mountInfo = await fs.promises.readFile('/proc/self/mountinfo', 'utf8');
+    const unescape = value => value.replace(/\\([0-7]{3})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)));
+    return mountInfo.split('\n').some(line => {
+      const [before, after] = line.split(' - ');
+      if (!after || unescape(before.split(' ')[4] || '') !== mp) return false;
+      const [type, source] = after.split(' ');
+      return loc.type === 'smb' ? type === 'cifs' && unescape(source) === `//${loc.host}/${loc.share}`
+        : /^nfs4?$/.test(type) && unescape(source) === `${loc.host}:${loc.share}`;
     });
-  }
+  } catch { return false; }
+}
 
-  return { ok: 0, error: 'Unsupported type: ' + loc.type };
+async function mountNetwork(loc) {
+  if (loc.type === 'smb') return mountSmb(loc);
+  const mountPoint = `/tmp/winex-nfs-${loc.host}-${loc.share.replace(/[^a-zA-Z0-9]/g, '_')}`;
+  await fs.promises.mkdir(mountPoint, { recursive: true });
+  const r = await runProc('mount', ['-t', 'nfs', `${loc.host}:${loc.share}`, mountPoint], 15000);
+  return r.ok ? { ok: 1, mountPath: mountPoint } : r;
+}
+
+ipcMain.handle('net:list', async () => {
+  try { return { ok: 1, locations: await savedNetworks.list() }; } catch { return failedNetworkConfig; }
+});
+
+ipcMain.handle('net:connect', async (_, input = {}) => {
+  try {
+    const old = input.id ? await savedNetworks.get(input.id) : null;
+    if (input.id && !old) return badNetworkInput;
+    if (old && typeof input.pass !== 'string' && await knownMount(old)) return { ok: 1, location: metadata(old) };
+    if (old && !old.host) return { ok: 0, error: 'This desktop mount is no longer available. Mount it again outside Fluent Explorer.' };
+    const loc = old ? { ...old } : { ...metadata(input), id: crypto.randomUUID() };
+    delete loc.remembered;
+    loc.pass = input.pass;
+    if (!networkInput(loc)) return badNetworkInput;
+    const authenticated = loc.type === 'smb' && !!loc.user;
+    const key = authenticated ? identity(loc) : null;
+    if (authenticated && typeof loc.pass !== 'string') {
+      loc.pass = sessionPasswords.get(key);
+      if (loc.pass === undefined && old?.remembered) {
+        const result = await keyring(loc, 'lookup');
+        if (result.ok && validCredential(result.password)) loc.pass = result.password;
+      }
+      if (loc.pass === undefined) return needsPassword;
+    }
+    if (loc.type === 'smb') {
+      const check = await probeNetwork(loc);
+      if (!check.ok) {
+        if (['auth', 'account', 'pwexpired'].includes(check.code)) sessionPasswords.delete(key);
+        return check;
+      }
+    }
+    const mounted = await mountNetwork(loc);
+    if (!mounted.ok) {
+      if (['auth', 'account', 'pwexpired'].includes(mounted.code)) sessionPasswords.delete(key);
+      return mounted;
+    }
+    if (authenticated) sessionPasswords.set(key, loc.pass);
+    loc.mountPath = mounted.mountPath;
+    loc.remembered = old?.remembered === true;
+    let warning;
+    // Write the bookmark before touching the keyring. If the keyring is locked/missing, the
+    // share is still usable and the user is told the password was not remembered.
+    await savedNetworks.put(loc);
+    if (authenticated && typeof input.remember === 'boolean') {
+      if (input.remember) {
+        loc.remembered = (await keyring(loc, 'store', loc.pass)).ok;
+        if (!loc.remembered) {
+          loc.remembered = old?.remembered === true;
+          warning = 'Could not save the password to the desktop keyring. The password you entered is only available for this session.';
+        }
+      } else if (loc.remembered) {
+        if ((await keyring(loc, 'clear')).ok) loc.remembered = false;
+        else warning = 'Could not remove the previous password from the desktop keyring. Unlock it and try again.';
+      }
+      if (loc.remembered !== (old?.remembered === true)) await savedNetworks.put(loc);
+    }
+    return { ok: 1, location: metadata(loc), warning };
+  } catch { return failedNetworkConfig; }
+});
+
+ipcMain.handle('net:remove', async (_, id) => {
+  try {
+    const loc = await savedNetworks.get(id);
+    if (!loc) return { ok: 1 };
+    if (loc.remembered && !(await keyring(loc, 'clear')).ok) {
+      return { ok: 0, error: 'Could not remove the password from the desktop keyring. Unlock it and try again, or remove the password using the desktop keyring manager.' };
+    }
+    sessionPasswords.delete(identity(loc));
+    await savedNetworks.remove(id);
+    return { ok: 1 };
+  } catch { return failedNetworkConfig; }
 });
 
 // Test connectivity to a host
 ipcMain.handle('net:test', async (_, host) => {
   return new Promise(resolve => {
     // spawn with an arg array → no shell, so a hostile "host" string can't inject commands
-    const p = spawn('ping', ['-c', '1', '-W', '2', String(host || '')], { stdio: 'ignore' });
+    const p = spawn('ping', ['-c', '1', '-W', '2', '--', String(host || '')], { stdio: 'ignore' });
     const to = setTimeout(() => { try { p.kill(); } catch {} resolve({ ok: 0, error: 'Host unreachable' }); }, 5000);
     p.on('close', code => { clearTimeout(to); code === 0 ? resolve({ ok: 1, message: 'Host is reachable' }) : resolve({ ok: 0, error: 'Host unreachable' }); });
     p.on('error', () => { clearTimeout(to); resolve({ ok: 0, error: 'ping not available' }); });
@@ -1106,7 +1207,7 @@ ipcMain.handle('net:test', async (_, host) => {
 });
 
 // List already-mounted gvfs network shares
-ipcMain.handle('net:listMounted', async () => {
+async function mountedNetworks() {
   const uid = process.getuid();
   const gvfsBase = `/run/user/${uid}/gvfs`;
   try {
@@ -1115,6 +1216,18 @@ ipcMain.handle('net:listMounted', async () => {
       .filter(e => e.startsWith('smb-share:') || e.startsWith('nfs:'))
       .map(e => ({ name: e, path: path.join(gvfsBase, e) }));
   } catch { return []; }
+}
+ipcMain.handle('net:listMounted', mountedNetworks);
+ipcMain.handle('net:bookmarkMounted', async (_, name) => {
+  try {
+    const found = (await mountedNetworks()).find(item => item.name === name);
+    if (!found) return { ok: 0, error: 'This desktop mount is no longer available.' };
+    const existing = (await savedNetworks.list()).find(item => item.mountPath === found.path);
+    const loc = existing || { id: crypto.randomUUID(), type: name.startsWith('nfs:') ? 'nfs' : 'smb',
+      name: name.split(',')[0].replace(/^smb-share:server=/, ''), mountPath: found.path };
+    if (!existing) await savedNetworks.put(loc);
+    return { ok: 1, location: loc };
+  } catch { return failedNetworkConfig; }
 });
 ipcMain.handle('net:scan', ()=>new Promise(res=>{exec('avahi-browse -t -r _smb._tcp 2>/dev/null | head -40',{timeout:5000},(e,out)=>{if(e)return res([]);const hosts=[];for(const l of out.split('\n')){const h=l.match(/hostname\s*=\s*\[(.+?)\]/);const a=l.match(/address\s*=\s*\[(.+?)\]/);if(h)hosts.push({hostname:h[1].replace(/\.$/,'')});if(a&&hosts.length)hosts[hosts.length-1].address=a[1]}res(hosts)})}));
 
@@ -1198,22 +1311,21 @@ ipcMain.handle('fs:smartRename', async (event, oldPath, newName) => {
 
 // ══════════════ OPEN WITH — list available apps ══════════════
 ipcMain.handle('fs:getAppsForFile', async (_, filePath) => {
-  const ext = path.extname(filePath).toLowerCase();
   const mimeResult = await new Promise(resolve => {
-    exec(`xdg-mime query filetype "${filePath}"`, { timeout: 3000 }, (e, out) => {
+    execFile('xdg-mime', ['query', 'filetype', path.resolve(filePath)], { timeout: 3000 }, (e, out) => {
       resolve(e ? '' : out.trim());
     });
   });
   if (!mimeResult) return [];
   // Get default app
   const defaultApp = await new Promise(resolve => {
-    exec(`xdg-mime query default "${mimeResult}"`, { timeout: 3000 }, (e, out) => {
+    execFile('xdg-mime', ['query', 'default', mimeResult], { timeout: 3000 }, (e, out) => {
       resolve(e ? '' : out.trim());
     });
   });
   // Get all apps that can handle this mime type
   const apps = await new Promise(resolve => {
-    exec(`gio mime "${mimeResult}" 2>/dev/null`, { timeout: 3000 }, (e, out) => {
+    execFile('gio', ['mime', mimeResult], { timeout: 3000 }, (e, out) => {
       if (e) return resolve([]);
       const matches = [];
       for (const line of out.split('\n')) {
@@ -1257,8 +1369,8 @@ ipcMain.handle('fs:getAppsForFile', async (_, filePath) => {
 
 ipcMain.handle('fs:openWith', async (_, filePath, desktopFile) => {
   return new Promise(resolve => {
-    exec(`gtk-launch "${desktopFile}" "${filePath}"`, { timeout: 5000 }, (e) => {
-      if (e) exec(`xdg-open "${filePath}"`, { timeout: 5000 });
+    execFile('gtk-launch', ['--', desktopFile, path.resolve(filePath)], { timeout: 5000 }, (e) => {
+      if (e) execFile('xdg-open', [path.resolve(filePath)], { timeout: 5000 });
       resolve({ ok: 1 });
     });
   });
@@ -1334,13 +1446,13 @@ ipcMain.handle('memory:cacheFolder', async (_, folderPath) => {
       if (thumbMemCache.has(fp)) { count++; continue; }
       const hash = hashPath(fp);
       const cp = path.join(CACHE, hash + '.jpg');
-      try { await fs.promises.access(cp); thumbMemCache.set(fp, 'localthumb://' + cp); count++; continue; } catch {}
+      try { await fs.promises.access(cp); thumbMemCache.set(fp, localImageUrl(cp)); count++; continue; } catch {}
       try {
         const img = nativeImage.createFromPath(fp);
         if (!img.isEmpty()) {
           const resized = img.resize({ width: 200, quality: 'good' });
           await fs.promises.writeFile(cp, resized.toJPEG(75));
-          thumbMemCache.set(fp, 'localthumb://' + cp);
+          thumbMemCache.set(fp, localImageUrl(cp));
           count++;
         }
       } catch {}
@@ -1362,14 +1474,14 @@ ipcMain.handle('memory:syncFolder', async (_, folderPath) => {
       if (thumbMemCache.has(full)) continue;
       const hash = hashPath(full);
       const cp = path.join(CACHE, hash + '.jpg');
-      try { await fs.promises.access(cp); thumbMemCache.set(full, 'localthumb://' + cp); continue; } catch {}
+      try { await fs.promises.access(cp); thumbMemCache.set(full, localImageUrl(cp)); continue; } catch {}
       // New file — generate thumb
       try {
         const img = nativeImage.createFromPath(full);
         if (!img.isEmpty()) {
           const resized = img.resize({ width: 200, quality: 'good' });
           await fs.promises.writeFile(cp, resized.toJPEG(75));
-          thumbMemCache.set(full, 'localthumb://' + cp);
+          thumbMemCache.set(full, localImageUrl(cp));
           newFiles++;
         }
       } catch {}
