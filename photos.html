@@ -200,16 +200,23 @@ async function deepScan(){
   renderGallery(); updStat();
 }
 
-// Another app asked this window to show a picture (`--photos-reuse`): same folder -> jump
-// straight to it in the list already loaded; another folder -> reload this window there
-// (the window is reused either way, never a second one).
+// Another app asked this window to show a picture (`--photos-reuse`). Always IN PLACE: the
+// window used to reload itself when the folder string did not match exactly, which looked
+// like a crash that restarted at the same picture. Another folder now loads its list here.
+const samePath=(a,b)=>(a||'').replace(/\/+$/,'')===(b||'').replace(/\/+$/,'');
 if(window.api&&window.api.onPhotosShow) window.api.onPhotosShow(async ({folder,image})=>{
-  if(folder&&folder===curFolder&&images.length){
-    const idx=images.findIndex(img=>img.path===image);
-    if(idx>=0){ await showViewer(idx); updTitle&&updTitle(); return; }
+  folder=folder||image.slice(0,image.lastIndexOf('/'))||'/';
+  if(!samePath(folder,curFolder)||!images.some(i=>i.path===image)){
+    const sd=await api.getSortedList(folder);
+    const list=(sd&&sd.sortedPaths&&sd.sortedPaths.length)
+      ? sd.sortedPaths.map(p=>{const name=p.split('/').pop();return {name,path:p,ext:name.split('.').pop().toLowerCase(),size:0,modified:'',modifiedDate:''};})
+      : await api.listImages(folder);
+    if(!list||!list.length) return;
+    curFolder=folder; images=list; preloaded={}; thumbUrls={};
   }
-  const q=new URLSearchParams({folder:folder||'',image:image||''});
-  location.replace(location.pathname+'?'+q.toString());
+  const idx=images.findIndex(i=>i.path===image);
+  await showViewer(idx>=0?idx:0);
+  updTitle();
 });
 
 // ═══ VIEWER ═══

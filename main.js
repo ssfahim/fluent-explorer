@@ -109,6 +109,67 @@ try {
   try { SHARP_JPEG_OK = !!(sharp.format && sharp.format.jpeg && sharp.format.jpeg.input && sharp.format.jpeg.input.file); } catch { SHARP_JPEG_OK = false; }
 } catch { console.error('sharp not found, falling back to nativeImage'); }
 
+// ═══ THUMBNAIL HELPER PROCESS ═══
+// All image resizing runs in thumb-worker.js on the SYSTEM Node, not in this process. Measured:
+// libvips memory freed inside Electron is never returned, so main grew ~1.4 MB per thumbnail
+// (and ~5 MB per Photos picture), passed 1 GB, and the resource gate then throttled thumbnails
+// to one per second (1150 pictures: minutes). Plain Node stayed ~160 MB for the same work.
+// If the helper cannot start (no `node`), the old in-process path is used unchanged.
+const HELPER = { proc: null, seq: 0, pending: new Map(), done: 0, broken: false };
+const HELPER_RECYCLE = 1500; // fresh helper after this many jobs: bounded memory, always
+function helperStart() {
+  if (HELPER.broken) return null;
+  if (HELPER.proc) return HELPER.proc;
+  let proc;
+  try {
+    proc = spawn(process.env.FX_NODE || 'node', [path.join(__dirname, 'thumb-worker.js')], {
+      stdio: ['pipe', 'pipe', 'ignore'],
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '' },
+    });
+  } catch (e) { HELPER.broken = true; dbg({ event: 'helper_unavailable', error: e.message }); return null; }
+  let buf = '';
+  proc.stdout.on('data', chunk => {
+    buf += chunk;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1);
+      let r; try { r = JSON.parse(line); } catch { continue; }
+      if (r.fatal) { HELPER.broken = true; dbg({ event: 'helper_unavailable', error: r.fatal }); continue; }
+      const cb = HELPER.pending.get(r.id);
+      if (cb) { HELPER.pending.delete(r.id); cb(r); }
+    }
+  });
+  const gone = (why) => {
+    if (HELPER.proc !== proc) return;
+    HELPER.proc = null;
+    for (const cb of HELPER.pending.values()) cb({ ok: false, error: why });
+    HELPER.pending.clear();
+  };
+  proc.on('error', e => { HELPER.broken = true; dbg({ event: 'helper_unavailable', error: e.message }); gone('helper failed to start'); });
+  proc.on('exit', (code, sig) => { if (code || sig) dbg({ event: 'helper_exit', code, sig }); gone('helper exited'); });
+  HELPER.proc = proc; HELPER.done = 0;
+  return proc;
+}
+// Resolves to the helper's reply, or null when there is no helper (caller uses its own path).
+function helperCall(msg, timeoutMs = 30000) {
+  const proc = helperStart();
+  if (!proc) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const id = ++HELPER.seq;
+    const t = setTimeout(() => { if (HELPER.pending.delete(id)) resolve({ ok: false, error: 'timeout' }); }, timeoutMs);
+    HELPER.pending.set(id, r => {
+      clearTimeout(t);
+      resolve(r);
+      if (++HELPER.done >= HELPER_RECYCLE && HELPER.pending.size === 0 && HELPER.proc === proc) {
+        HELPER.proc = null; try { proc.stdin.end(); } catch {}
+      }
+    });
+    try { proc.stdin.write(JSON.stringify({ ...msg, id }) + '\n'); }
+    catch { HELPER.pending.delete(id); clearTimeout(t); resolve({ ok: false, error: 'write failed' }); }
+  });
+}
+app.on('will-quit', () => { try { HELPER.proc && HELPER.proc.stdin.end(); } catch {} });
+
 const HOME = os.homedir();
 const CACHE = path.join(HOME, '.cache', 'winex-thumbs');
 const CFG = path.join(HOME, '.config');
@@ -597,7 +658,11 @@ let batchAbortId = 0;
 // otherwise Electron's nativeImage (Chromium codecs) — the fix for libvips builds that throw
 // "Input file contains unsupported image format" on ordinary JPEGs. Returns true on success.
 async function generateThumbFile(fp, cp) {
-  if (sharp && SHARP_JPEG_OK) {
+  // The helper first: no decode in this process, and one unreadable file costs that file only.
+  const h = await helperCall({ op: 'thumb', src: fp, dst: cp });
+  if (h && h.ok) return true;
+  if (h) dbg({ event: 'helper_thumb_fail', path: fp, error: h.error });
+  if (!h && sharp && SHARP_JPEG_OK) {
     try {
       await sharp(fp, { failOn: 'none', limitInputPixels: 300000000 })
         .rotate() // honor EXIF orientation
@@ -628,21 +693,24 @@ ipcMain.handle('fs:generateThumbBatch', async (_, paths, batchId) => {
   // only requests near-viewport items) and serializes flushes, so the old abort check just made
   // overlapping batches cancel each other — which broke thumbnails in large image/video folders.
   const results = {};
-  for (const rawPath of paths) {
+  const one = async (rawPath) => {
     const fp = normPath(rawPath);
     // Already cached?
-    if (thumbMemCache.has(fp)) { results[rawPath] = thumbMemCache.get(fp); continue; }
+    if (thumbMemCache.has(fp)) { results[rawPath] = thumbMemCache.get(fp); return; }
     const hash = hashPath(fp);
     const cp = path.join(CACHE, hash + '.jpg');
     // On disk?
-    try { await fs.promises.access(cp); const url = 'localthumb://' + cp; thumbMemCache.set(fp, url); results[rawPath] = url; continue; } catch {}
+    try { await fs.promises.access(cp); const url = 'localthumb://' + cp; thumbMemCache.set(fp, url); results[rawPath] = url; return; } catch {}
     // Check resources
+    // Pause only under REAL memory pressure on the machine. This also paused whenever the app
+    // itself passed 1 GB -- which the in-process decoding guaranteed -- so every thumbnail then
+    // waited a second, one at a time, with 8 GB free.
     const res = getResUsage();
-    if (res.freeMB < 300 || res.rssMB > 1000) {
+    if (res.freeMB < 300) {
       perfLog({ event: 'batch_paused_resources', ...res });
       await new Promise(r => setTimeout(r, 1000)); // Wait 1 second for resources to free
       const res2 = getResUsage();
-      if (res2.freeMB < 200) { results[rawPath] = null; continue; } // Still low, skip this one
+      if (res2.freeMB < 200) { results[rawPath] = null; return; } // Still low, skip this one
     }
     // Generate thumbnail
     try {
@@ -660,14 +728,14 @@ ipcMain.handle('fs:generateThumbBatch', async (_, paths, batchId) => {
             proc.on('error', () => resolve(1));
             setTimeout(() => { try { proc.kill(); } catch {} resolve(1); }, 8000);
           });
-          try { await fs.promises.access(cp); } catch { thumbMemCache.set(fp, null); results[rawPath] = null; continue; }
+          try { await fs.promises.access(cp); } catch { thumbMemCache.set(fp, null); results[rawPath] = null; return; }
         } else {
-          thumbMemCache.set(fp, null); results[rawPath] = null; continue;
+          thumbMemCache.set(fp, null); results[rawPath] = null; return;
         }
       } else {
         // Image files: sharp if healthy, else Electron nativeImage (robust JPEG/PNG decode)
         const ok = await generateThumbFile(fp, cp);
-        if (!ok) { thumbMemCache.set(fp, null); results[rawPath] = null; dbg({ event: 'thumb_error', path: fp, error: 'decode failed (sharp+nativeImage)' }); continue; }
+        if (!ok) { thumbMemCache.set(fp, null); results[rawPath] = null; dbg({ event: 'thumb_error', path: fp, error: 'decode failed (sharp+nativeImage)' }); return; }
       }
       const url = 'localthumb://' + cp;
       thumbMemCache.set(fp, url);
@@ -677,7 +745,13 @@ ipcMain.handle('fs:generateThumbBatch', async (_, paths, batchId) => {
       results[rawPath] = null;
       dbg({ event: 'thumb_error', path: fp, error: e.message });
     }
-  }
+  };
+  // THREE AT A TIME. The helper process does the decoding, so this no longer weighs on the UI;
+  // one at a time left the CPU mostly idle (measured, 1150 pictures cold: 62 s -> 19 s).
+  const queue = paths.slice();
+  await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+    while (queue.length) await one(queue.shift());
+  }));
   return results;
 });
 
@@ -737,6 +811,9 @@ async function resolveDisplayPath(filePath) {
   if (ext === 'gif') return fp; // keep animation
   const cp = path.join(CACHE, 'd_' + hashPath(fp + '@' + DISPLAY_MAX) + '.jpg');
   try { await fs.promises.access(cp); return cp; } catch {}
+  const h = await helperCall({ op: 'display', src: fp, dst: cp, max: DISPLAY_MAX });
+  if (h && h.ok) return h.small ? fp : cp;
+  if (h) { dbg({ event: 'helper_display_fail', path: fp, error: h.error }); return fp; } // show the original
   if (sharp && SHARP_JPEG_OK) {
     try {
       const meta = await sharp(fp).metadata();
