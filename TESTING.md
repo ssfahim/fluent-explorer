@@ -6,6 +6,15 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.10.5 — each app its own panel icon
+Explorer and Photos are one program; every window carried the class "electron", so the panel
+matched both to whichever menu entry started the program (Explorer showed the FP logo after an
+image opened Photos first). Each window now gets its own X11 class before it is shown
+(`Fluent-Explorer` / `Fluent-Photos`, via xdotool) and the menu entries name it (StartupWMClass).
+- [ ] Open a picture first (Photos starts the program), then open Explorer → the panel shows FE
+      for Explorer and FP for Photos, as separate buttons.
+- [ ] `xprop WM_CLASS` on each window → `fluent-explorer`/`Fluent-Explorer`, `fluent-photos`/`Fluent-Photos`.
+
 ## v1.10.4 — thumbnails in a helper process; Photos never reloads itself
 Image resizing (grid thumbnails, Photos filmstrip, screen-sized copies) now runs in
 `thumb-worker.js` on the system Node. Inside Electron, memory freed by the image library was
