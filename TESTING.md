@@ -6,6 +6,19 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.12.0 — Edit mode in Fluent Photos (crop, filled shapes, undo, Save copy)
+Press **E** (or ✎) on a picture. The bar swaps to the edit tools; the original is never changed.
+- [ ] Crop (C): drag a box → it shows its size in pixels; Enter (or ✓) crops; drag again to crop more.
+- [ ] Box (B) / Oval (O): drag to draw a filled shape in the chosen colour (6 swatches or any colour).
+- [ ] Ctrl+Z undoes the last step (a crop too), Ctrl+Y / Ctrl+Shift+Z redoes.
+- [ ] Ctrl+S / Save copy → `<name>-edited.<ext>` appears next to the original and is shown;
+      saving again gives `-edited-2`. The original file is unchanged.
+- [ ] Esc with edits → "Discard your edits?" (Enter discards, Esc keeps editing); Esc with none leaves.
+- [ ] Rotate with R first, then E → the edit starts rotated and the copy is saved rotated.
+- [ ] PNG keeps its transparency; a GIF says it can't be edited.
+- [ ] Verified in an isolated copy on made-up pictures: crop size, shape pixels, colours, transparency,
+      EXIF-rotated JPEG, the -2 name, discard and "nothing to save" all checked against the saved files.
+
 ## v1.11.0 — Fluent Photos, Windows 11 Photos style
 The viewer was five stacked bars (title bar, Gallery/Viewer tabs with Scan/folder/refresh, a
 toolbar, filmstrip, status bar) and was called "WinPhotos"; the Gallery came up empty when Photos

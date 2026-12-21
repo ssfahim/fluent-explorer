@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld('api', {
   // so decoded pixels never accumulate in Chromium's <img>/Skia cache (the scrub-OOM fix).
   imageBytes: p => ipcRenderer.invoke('fs:getDisplayBytes', p),
   // Purge Chromium's decoded-image cache (kept as a manual lever; the canvas path no longer needs it).
+  // Edit mode: the full-resolution original, and saving the result as a new "-edited" copy.
+  readOriginal: p => ipcRenderer.invoke('fs:readOriginal', p),
+  saveEditedCopy: (src, ext, bytes) => ipcRenderer.invoke('fs:saveEditedCopy', src, ext, bytes),
   clearImageCache: () => { try { webFrame.clearCache(); } catch {} },
   // Forward renderer-side diagnostics (decode failures etc.) to the debug log in main.
   logClient: o => ipcRenderer.send('diag:client', o),

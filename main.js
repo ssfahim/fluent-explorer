@@ -919,6 +919,36 @@ ipcMain.handle('fs:getDisplayBytes', async (_, filePath) => {
     return { ok: 1, buf, sized: false };
   } catch (e) { dbg({ event: 'display_bytes_fail', path: filePath, error: e.message }); return { ok: 0, error: e.message }; }
 });
+// EDIT MODE (Photos). The editor works on the ORIGINAL picture, never the display-sized copy, so a
+// saved copy keeps full resolution. Only picture files, and nothing absurdly large.
+const EDIT_MAX_BYTES = 200 * 1024 * 1024;
+ipcMain.handle('fs:readOriginal', async (_, filePath) => {
+  try {
+    const fp = normPath(filePath);
+    if (!path.isAbsolute(fp) || !IMG_EXT.has(path.extname(fp).toLowerCase().slice(1))) return { ok: 0, error: 'not a picture' };
+    const st = await fs.promises.stat(fp);
+    if (!st.isFile() || st.size > EDIT_MAX_BYTES) return { ok: 0, error: 'too large to edit' };
+    return { ok: 1, buf: await fs.promises.readFile(fp) };
+  } catch (e) { return { ok: 0, error: e.message }; }
+});
+// Save an edited picture as a NEW file next to the original: "<name>-edited.<ext>", then -2, -3…
+// It never overwrites anything ('wx' refuses an existing file), so the original is always kept.
+const EDIT_OUT = { jpg: 'jpg', png: 'png', webp: 'webp' };
+ipcMain.handle('fs:saveEditedCopy', async (_, srcPath, outExt, bytes) => {
+  try {
+    const src = normPath(srcPath), ext = EDIT_OUT[outExt];
+    if (!ext || !path.isAbsolute(src) || !bytes || !bytes.byteLength) return { ok: 0, error: 'bad request' };
+    await fs.promises.access(src);
+    const dir = path.dirname(src), stem = path.basename(src, path.extname(src));
+    const buf = Buffer.from(bytes);
+    for (let n = 1; n < 1000; n++) {
+      const dest = path.join(dir, `${stem}-edited${n > 1 ? '-' + n : ''}.${ext}`);
+      try { await fs.promises.writeFile(dest, buf, { flag: 'wx' }); return { ok: 1, path: dest }; }
+      catch (e) { if (e.code !== 'EEXIST') throw e; }
+    }
+    return { ok: 0, error: 'too many edited copies' };
+  } catch (e) { dbg({ event: 'save_edit_fail', path: srcPath, error: e.message }); return { ok: 0, error: e.message }; }
+});
 ipcMain.handle('fs:getCachedThumbs', (_, paths) => { const r = {}; for (const p of paths) { const np = normPath(p); if (thumbMemCache.has(np)) r[p] = thumbMemCache.get(np); } return r; });
 ipcMain.handle('fs:getResourceUsage', () => getResUsage());
 ipcMain.handle('fs:clearThumbQueue', () => { batchAbortId++; return { cleared: 0 }; });
