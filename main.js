@@ -313,9 +313,14 @@ function createPhotosWindow(folder, imagePath, sortedImagePaths) {
 // What THIS launch asks for, read from its own argv: Chromium reorders a second instance's
 // command line before 'second-instance' sees it (a switch's value can land after the script
 // path), so `--select <file>` arrives intact only as additionalData.
+// Paths are resolved HERE, against this launch's own working folder, so
+// `fluent-explorer --select pic.jpg` works from a terminal.
+const abs = p => (p ? path.resolve(p) : p);
+const sel0 = (argAfter(process.argv, '--select') || [null])[0];
+const reuse0 = argAfter(process.argv, '--photos-reuse', 2);
 const launchAsk = {
-  select: (argAfter(process.argv, '--select') || [null])[0],
-  photosReuse: argAfter(process.argv, '--photos-reuse', 2),
+  select: abs(sel0),
+  photosReuse: reuse0 ? reuse0.map(abs) : null,
 };
 const gotSingleInstanceLock = app.requestSingleInstanceLock(launchAsk);
 if (!gotSingleInstanceLock) {
