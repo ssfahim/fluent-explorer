@@ -18,6 +18,8 @@ echo "  ✓ Node $(node -v)"
 echo "[2/5] Checking system dependencies..."
 command -v ffmpeg &>/dev/null || sudo apt-get install -y ffmpeg
 command -v smbclient &>/dev/null || sudo apt-get install -y smbclient 2>/dev/null || true
+# Gives each window its own class, so the panel shows Explorer and Photos with their own icons.
+command -v xdotool &>/dev/null || sudo apt-get install -y xdotool 2>/dev/null || true
 # cifs-utils enables the fast kernel SMB mount (optional, falls back to gvfs without it)
 command -v mount.cifs &>/dev/null || sudo apt-get install -y cifs-utils 2>/dev/null || true
 # Clipboard interop with Nemo/Nautilus (copy-paste files between apps)
@@ -70,6 +72,7 @@ Name=Fluent Explorer
 Comment=Windows 11 Style File Manager
 Exec=$APP/launch-explorer.sh %U
 Icon=$APP/icon-explorer.png
+StartupWMClass=Fluent-Explorer
 Terminal=false
 Type=Application
 Categories=System;FileTools;FileManager;
@@ -83,6 +86,7 @@ Name=Fluent Photos
 Comment=Windows 11 Style Photo Viewer
 Exec=$APP/launch-photos.sh %f
 Icon=$APP/icon-photos.png
+StartupWMClass=Fluent-Photos
 Terminal=false
 Type=Application
 Categories=Graphics;Viewer;Photography;

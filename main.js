@@ -27,7 +27,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const { pathToFileURL, fileURLToPath } = require('url');
-const { exec, spawn, execSync } = require('child_process');
+const { exec, spawn, execSync, execFileSync } = require('child_process');
 
 // ── Linux desktop clipboard interop helpers (Nemo/Nautilus/Thunar) ──
 const IS_WAYLAND = process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY;
@@ -360,12 +360,34 @@ function wireFullScreen(win) {
   win.on('leave-full-screen', () => send(false));
 }
 
+// ONE PROGRAM, TWO APPS. Every window used to carry the class "electron", and the panel
+// matches a class to ONE menu entry -- so Explorer showed the Photos logo whenever Photos had
+// started the program. Each window gets its own X11 class before it is shown (the window
+// manager reads it at map time); the menu entries name theirs in StartupWMClass.
+function setWindowClass(win, cls) {
+  if (process.platform !== 'linux') return;
+  try {
+    const id = win.getNativeWindowHandle().readUInt32LE(0);
+    execFileSync('xdotool', ['set_window', '--classname', cls.toLowerCase(), '--class', cls, String(id)], { stdio: 'ignore', timeout: 3000 });
+  } catch {} // no xdotool / not X11: the shared class, as before
+}
+
+// Created hidden (for the class); shown when its page is ready -- or after 3 s regardless, so
+// a page that fails to load still gives a window instead of nothing at all.
+function showWhenReady(win) {
+  const show = () => { try { if (!win.isDestroyed() && !win.isVisible()) win.show(); } catch {} };
+  win.once('ready-to-show', show);
+  setTimeout(show, 3000);
+}
+
 function createExplorerWindow() {
   explorerWin = new BrowserWindow({
-    width: 1280, height: 820, minWidth: 800, minHeight: 500, frame: false,
+    width: 1280, height: 820, minWidth: 800, minHeight: 500, frame: false, show: false,
     webPreferences: { nodeIntegration: false, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
     icon: path.join(__dirname, 'icon-explorer.png'), backgroundColor: '#f3f3f3' // PNG: an SVG gives no panel icon on Linux
   });
+  setWindowClass(explorerWin, 'Fluent-Explorer');
+  showWhenReady(explorerWin);
   explorerWin.loadFile('explorer.html');
   guardReload(explorerWin);
   wireFullScreen(explorerWin);
@@ -374,7 +396,7 @@ function createExplorerWindow() {
 
 function createPhotosWindow(folder, imagePath, sortedImagePaths) {
   const win = new BrowserWindow({
-    width: 1100, height: 750, minWidth: 700, minHeight: 500, frame: false,
+    width: 1100, height: 750, minWidth: 700, minHeight: 500, frame: false, show: false,
     webPreferences: { nodeIntegration: false, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
     icon: path.join(__dirname, 'icon-photos.png'), backgroundColor: '#111111'
   });
@@ -383,6 +405,8 @@ function createPhotosWindow(folder, imagePath, sortedImagePaths) {
   if (sortedImagePaths && sortedImagePaths.length) {
     pendingPhotosDataByWin.set(win.id, { sortedPaths: sortedImagePaths, startImage: imagePath });
   }
+  setWindowClass(win, 'Fluent-Photos');
+  showWhenReady(win);
   win.loadFile('photos.html', { query: { folder: folder || '', image: imagePath || '' } });
   guardReload(win);
   wireFullScreen(win);
