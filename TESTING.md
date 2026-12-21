@@ -6,6 +6,21 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.10.3 — show a file from another app, in the one window
+Other apps (an image locator, a download manager) can now ask the running app to show a file:
+`fluent-explorer --select <file>` and `fluent-explorer --photos-reuse <folder> <image>`
+(`install.sh` puts `fluent-explorer` on `~/.local/bin`).
+- [ ] `fluent-explorer --select ~/Pictures/<some picture>` with no window open → Explorer opens in that
+      folder with the picture highlighted and scrolled into view.
+- [ ] Again with another picture in the SAME folder → the same window; only the highlight moves (no
+      "Loading…", thumbnails stay), well under a second.
+- [ ] A picture in ANOTHER folder → the same window goes there and highlights it. Never a second window.
+- [ ] A folder with 1000+ files, a picture near the end → still found (pages arrive 500 at a time).
+- [ ] `--photos-reuse <folder> <image>` twice → one Photos window that switches picture. Plain
+      `--photos` (and double-clicking images) still opens its own window, as before.
+- [ ] Regression: open a 1000+ file folder and press Ctrl+R while it is still loading → the status bar
+      count equals the real number of files (it used to show duplicates: 1200 files as 1900).
+
 ## v1.10.0 — SMB auth overhaul (core), Windows "Map Network Drive" feel
 Requires `smbclient` + `cifs-utils` (the installer adds both). The old `gio mount` stdin-credential
 piping was unreliable; auth now uses a proper pre-flight + kernel mount with credentials files.

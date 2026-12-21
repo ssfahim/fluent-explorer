@@ -55,6 +55,11 @@ cd "$HOME/.local/share/win-explorer"
 EOF
 chmod +x "$APP/launch-photos.sh"
 
+# A command on the user's PATH, so other apps can ask the running window to show a file
+# (`fluent-explorer --select <file>`) or a picture (`--photos-reuse <folder> <image>`).
+mkdir -p "$HOME/.local/bin"
+ln -sf "$APP/launch-explorer.sh" "$HOME/.local/bin/fluent-explorer"
+
 ICON="$APP/icon.svg"
 command -v rsvg-convert &>/dev/null && rsvg-convert -w 256 -h 256 "$APP/icon.svg" -o "$APP/icon.png" 2>/dev/null && ICON="$APP/icon.png"
 mkdir -p "$APPS"

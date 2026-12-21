@@ -200,6 +200,18 @@ async function deepScan(){
   renderGallery(); updStat();
 }
 
+// Another app asked this window to show a picture (`--photos-reuse`): same folder -> jump
+// straight to it in the list already loaded; another folder -> reload this window there
+// (the window is reused either way, never a second one).
+if(window.api&&window.api.onPhotosShow) window.api.onPhotosShow(async ({folder,image})=>{
+  if(folder&&folder===curFolder&&images.length){
+    const idx=images.findIndex(img=>img.path===image);
+    if(idx>=0){ await showViewer(idx); updTitle&&updTitle(); return; }
+  }
+  const q=new URLSearchParams({folder:folder||'',image:image||''});
+  location.replace(location.pathname+'?'+q.toString());
+});
+
 // ═══ VIEWER ═══
 async function showViewer(idx){
   mode='viewer'; vi=idx; zoom=1; panX=0; panY=0; infoOn=false; chromeHidden=false;
