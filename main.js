@@ -372,6 +372,14 @@ function setWindowClass(win, cls) {
   } catch {} // no xdotool / not X11: the shared class, as before
 }
 
+// Created hidden (for the class); shown when its page is ready -- or after 3 s regardless, so
+// a page that fails to load still gives a window instead of nothing at all.
+function showWhenReady(win) {
+  const show = () => { try { if (!win.isDestroyed() && !win.isVisible()) win.show(); } catch {} };
+  win.once('ready-to-show', show);
+  setTimeout(show, 3000);
+}
+
 function createExplorerWindow() {
   explorerWin = new BrowserWindow({
     width: 1280, height: 820, minWidth: 800, minHeight: 500, frame: false, show: false,
@@ -379,8 +387,7 @@ function createExplorerWindow() {
     icon: path.join(__dirname, 'icon-explorer.png'), backgroundColor: '#f3f3f3' // PNG: an SVG gives no panel icon on Linux
   });
   setWindowClass(explorerWin, 'Fluent-Explorer');
-  const shown = explorerWin;
-  explorerWin.once('ready-to-show', () => { try { shown.show(); } catch {} });
+  showWhenReady(explorerWin);
   explorerWin.loadFile('explorer.html');
   guardReload(explorerWin);
   wireFullScreen(explorerWin);
@@ -399,6 +406,7 @@ function createPhotosWindow(folder, imagePath, sortedImagePaths) {
     pendingPhotosDataByWin.set(win.id, { sortedPaths: sortedImagePaths, startImage: imagePath });
   }
   setWindowClass(win, 'Fluent-Photos');
+  showWhenReady(win);
   win.loadFile('photos.html', { query: { folder: folder || '', image: imagePath || '' } });
   guardReload(win);
   wireFullScreen(win);
