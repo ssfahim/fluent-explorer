@@ -163,13 +163,17 @@ function renderGallery(){
     if(dated) h+=`<div class="gdate">${fmtDate(date)}</div>`;
     for(const img of imgs){
       const globalIdx = images.indexOf(img);
-      h+=`<div class="git" onclick="showViewer(${globalIdx})" draggable="true" ondragstart="startNativeDrag(event,'${esc(img.path)}')"><img data-gpath="${img.path}" data-greqid="" decoding="async" src=""><div class="gn">${escH(img.name)}</div></div>`;
+      // File names are data: escaped into the page, never placed in an inline handler.
+      h+=`<div class="git" data-i="${globalIdx}" draggable="true"><img data-gpath="${escH(img.path)}" data-greqid="" decoding="async" src=""><div class="gn">${escH(img.name)}</div></div>`;
     }
   }
   h+='</div>';
   el.innerHTML=h;
   loadGalThumbs();
 }
+// One listener each for every tile (open on click, drag the file out).
+document.getElementById('gallery').addEventListener('click', e => { const t=e.target.closest('.git'); if(t) showViewer(Number(t.dataset.i)); });
+document.getElementById('gallery').addEventListener('dragstart', e => { const t=e.target.closest('.git'); if(t && images[t.dataset.i]) startNativeDrag(e, images[t.dataset.i].path); });
 
 let galReqId=0;
 async function loadGalThumbs(){
@@ -273,14 +277,18 @@ function askDelete(){
   const img=images[vi]; if(!img||document.getElementById('cbar')) return;
   const bar=document.createElement('div'); bar.className='cbar'; bar.id='cbar';
   const t=document.createElement('span'); t.textContent=`Move “${img.name}” to the Trash?`;
-  const d=document.createElement('button'); d.className='del'; d.textContent='Delete'; d.onclick=()=>{ cancelDelete(); deleteCurrent(); };
+  // The question names ONE picture and deletes exactly that one, whatever is on screen by then.
+  const d=document.createElement('button'); d.className='del'; d.textContent='Delete'; d.onclick=()=>{ cancelDelete(); deleteCurrent(img.path); };
   const c=document.createElement('button'); c.textContent='Cancel'; c.onclick=cancelDelete;
+  bar.dataset.path=img.path;
   bar.append(t,d,c); document.getElementById('viewer').appendChild(bar); showChrome(); d.focus();
 }
 function cancelDelete(){ const b=document.getElementById('cbar'); if(b) b.remove(); }
 // Delete the current image (to Trash — recoverable) and advance, like Windows Photos.
-async function deleteCurrent(){
-  const img=images[vi]; if(!img) return;
+async function deleteCurrent(path){
+  const at=path ? images.findIndex(i=>i.path===path) : vi;
+  const img=images[at]; if(!img) return;
+  vi=at;
   const r=await api.trash(img.path);
   if(r&&r.ok){
     images.splice(vi,1); delete preloaded[img.path];
@@ -452,6 +460,7 @@ let displayBusy=false, displayTarget=null;
 async function display(idx){
   if(!images.length)return;
   vi=((idx%images.length)+images.length)%images.length;
+  if(document.getElementById('cbar')) cancelDelete(); // moving on closes the question about the last one
   zoom=1; panX=0; panY=0; rot=0; // each image opens at fit, upright, re-centred (matches Windows Photos)
   updUI(); // instant counter/name feedback, even while a previous decode is still running
   if(displayBusy){ displayTarget=vi; return; } // a decode is in flight — keep only the latest target
@@ -534,11 +543,11 @@ function updUI(){
   const ipc=document.getElementById('ipc');
   if(infoOn){
     ipc.innerHTML=`<div class="ipanel"><h3>File info</h3>
-      <div class="ir"><div class="il">Name</div><div class="iv">${img.name}</div></div>
-      <div class="ir"><div class="il">Type</div><div class="iv">${img.ext.toUpperCase()} Image</div></div>
+      <div class="ir"><div class="il">Name</div><div class="iv">${escH(img.name)}</div></div>
+      <div class="ir"><div class="il">Type</div><div class="iv">${escH((img.ext||'').toUpperCase())} Image</div></div>
       <div class="ir"><div class="il">Size</div><div class="iv">${fmt(img.size)}</div></div>
-      <div class="ir"><div class="il">Date</div><div class="iv">${img.modifiedDate}</div></div>
-      <div class="ir"><div class="il">Path</div><div class="iv">${img.path}</div></div>
+      <div class="ir"><div class="il">Date</div><div class="iv">${escH(img.modifiedDate||'—')}</div></div>
+      <div class="ir"><div class="il">Path</div><div class="iv">${escH(img.path)}</div></div>
     </div>`;
   } else ipc.innerHTML='';
   updStat(); updTitle();
@@ -558,7 +567,7 @@ function renderFilm(){
   if(s>0) h+=`<div style="min-width:${s*61}px;flex-shrink:0"></div>`;
   for(let i=s;i<e;i++){
     const t=images[i], url=thumbUrls[t.path]||'';
-    h+=`<div class="ft${i===vi?' a':''}" onclick="jumpTo(${i})">${url?`<img src="${url}">`:`<img data-ftpath="${t.path}" src="" style="width:100%;height:100%;object-fit:cover;background:#333">`}</div>`;
+    h+=`<div class="ft${i===vi?' a':''}" onclick="jumpTo(${i})">${url?`<img src="${escH(url)}">`:`<img data-ftpath="${escH(t.path)}" src="" style="width:100%;height:100%;object-fit:cover;background:#333">`}</div>`;
   }
   fs.innerHTML=h;
   requestAnimationFrame(()=>{ const a=fs.querySelector('.ft.a'); if(a) a.scrollIntoView({behavior:'auto',block:'nearest',inline:'center'}); });
@@ -588,7 +597,8 @@ function toGallery(){
   document.getElementById('gallery').style.display=''; document.getElementById('viewer').className='viewer';
   if(!document.querySelector('#gallery .git')) renderGallery();
   renderBar(); updTitle();
-  const cur=document.querySelectorAll('#gallery .git')[vi]; if(cur) cur.scrollIntoView({block:'center'});
+  const im=images[vi]; const el=im && document.querySelector(`#gallery img[data-gpath="${CSS.escape(im.path)}"]`);
+  if(el) el.closest('.git').scrollIntoView({block:'center'});
 }
 async function changeFolder(){ const f=await api.pickFolder(); if(f){ curFolder=f; preloaded={}; thumbUrls={}; images=await api.listImages(curFolder); renderGallery(); renderBar(); updStat(); updTitle(); } }
 async function doRefresh(){ preloaded={}; thumbUrls={}; images=await api.listImages(curFolder); renderGallery(); updStat(); }
@@ -620,7 +630,7 @@ document.addEventListener('keydown', e => {
   if(e.key==='F11'){ e.preventDefault(); toggleFullScreen(); return; }
   if(e.key==='Escape' && isFS && mode!=='viewer'){ exitFullScreen(); return; }
   if(mode==='viewer' && document.getElementById('cbar')){
-    if(e.key==='Enter'){ e.preventDefault(); cancelDelete(); deleteCurrent(); }
+    if(e.key==='Enter'){ e.preventDefault(); const p=document.getElementById('cbar').dataset.path; cancelDelete(); deleteCurrent(p); }
     else if(e.key==='Escape'){ e.preventDefault(); cancelDelete(); }
     return; // the question is open: no other key acts
   }
@@ -657,7 +667,6 @@ document.addEventListener('wheel', e => {
 
 function fmt(b){if(!b)return'—';if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';if(b<1073741824)return(b/1048576).toFixed(1)+' MB';return(b/1073741824).toFixed(1)+' GB'}
 function fmtDate(d){const now=new Date().toISOString().split('T')[0];if(d===now)return'Today';const y=new Date(Date.now()-864e5).toISOString().split('T')[0];if(d===y)return'Yesterday';return new Date(d+'T00:00:00').toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'})}
-function esc(s){return s.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
 function updStat(){ const gc=document.querySelector('#bar .gc'); if(gc) gc.textContent=`${images.length} picture${images.length===1?'':'s'}`; }
 function updTitle(){ document.title=(mode==='viewer'&&images[vi]?images[vi].name+' — ':'')+'Fluent Photos'; }
 
