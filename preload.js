@@ -79,4 +79,9 @@ contextBridge.exposeInMainWorld('api', {
   pickFolder: () => ipcRenderer.invoke('dialog:pickFolder'),
   // Ctrl/Cmd+R is intercepted in main and forwarded here as a folder refresh (no full reload).
   onRefresh: cb => ipcRenderer.on('fx:refresh', () => cb()),
+  // Another app asked to show a file (`--select`): jump there and highlight it.
+  onReveal: cb => ipcRenderer.on('fx:reveal', (_, p) => cb(p)),
+  pendingReveal: () => ipcRenderer.invoke('fx:pendingReveal'),
+  // Photos: switch the open viewer to another picture (`--photos-reuse`).
+  onPhotosShow: cb => ipcRenderer.on('photos:show', (_, m) => cb(m)),
 });

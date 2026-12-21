@@ -189,7 +189,34 @@ async function init(){
     await loadPane(1);
   }
   renderTabs();renderTB();
+  // Opened to show a file (`--select`): do it once the restored session is on screen.
+  const pr=await api.pendingReveal(); if(pr) revealPath(pr);
 }
+// SHOW ONE FILE, highlighted, in the focused pane. Already in its folder: only the selection
+// moves -- no reload, no thumbnail re-render. Big folders list 500 entries at a time, so it
+// waits for the page that holds the file, then keeps the highlight through the re-sorts.
+let _revealSeq=0;
+async function revealPath(p){
+  const mine=++_revealSeq;
+  const cut=p.lastIndexOf('/'), dir=cut>0?p.slice(0,cut):'/', name=p.slice(cut+1);
+  let t=ct(); if(!t) return;
+  if(t.path!==dir){ await nav(dir); t=ct(); }
+  const pick=()=>{
+    if(mine!==_revealSeq||t.path!==dir) return false;
+    const idx=t.filtered.findIndex(e=>e.name===name); if(idx<0) return false;
+    t.sel=new Set([name]); t.cursor=idx; t.anchor=idx;
+    const pane=focusedPane(); syncSelectionCSS(pane);
+    let el=null; pane.el.querySelectorAll('.gi,.li,.ti').forEach(x=>{ if(!el&&x.getAttribute('data-name')===name) el=x; });
+    if(el) el.scrollIntoView({block:'center'});
+    updStat();
+    return !!el;
+  };
+  let ok=false;
+  for(let i=0;i<60&&!(ok=pick());i++) await new Promise(r=>setTimeout(r,100));
+  if(!ok&&mine===_revealSeq&&ct().path===dir){ await loadDir(); t=ct(); for(let i=0;i<60&&!(ok=pick());i++) await new Promise(r=>setTimeout(r,100)); }
+  for(const ms of [400,1200]) setTimeout(pick,ms); // later pages re-sort and re-render
+}
+if(window.api&&window.api.onReveal) window.api.onReveal(revealPath);
 function applyTheme(){document.body.className=settings.theme==='dark'?'dark':''}
 
 // Save each tab's FULL state — path + back/forward history + view mode — so a restart
@@ -445,7 +472,12 @@ async function loadDirInto(pane){
   thumbAbort++;
   await api.cancelThumbBatch(); // Kill any running batch immediately
 
-  const r=await api.readdirPaged(t.path, 0, 500);
+  // ONE LOAD AT A TIME PER TAB. A big folder arrives 500 entries per page; reloading it while
+  // pages were still coming let the OLD load keep appending to the NEW list (1200 files showed
+  // as 1900). Each load gets a token; a page from a load that is no longer current is dropped.
+  const tok=t._loadTok=(t._loadTok||0)+1, dir=t.path;
+  const r=await api.readdirPaged(dir, 0, 500);
+  if(tok!==t._loadTok) return;
   if(!r.ok){el.innerHTML=`<div class="empty"><div class="big">⚠️</div><div>${r.error}</div></div>`;return}
 
   t.entries=r.entries;
@@ -453,7 +485,9 @@ async function loadDirInto(pane){
   if(r.hasMore){
     let offset=500;
     const loadMore=async()=>{
-      const r2=await api.readdirPaged(t.path, offset, 500);
+      if(tok!==t._loadTok) return;
+      const r2=await api.readdirPaged(dir, offset, 500);
+      if(tok!==t._loadTok) return;
       if(r2.ok&&r2.entries.length){
         t.entries=t.entries.concat(r2.entries);
         offset+=500;

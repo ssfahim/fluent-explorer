@@ -143,6 +143,46 @@ let globalClipboard = { paths: [], action: '' };
 // Keying per-window (instead of one shared slot) is what lets multiple Photos windows open
 // back-to-back without racing each other for the same pending data.
 const pendingPhotosDataByWin = new Map(); // winId -> { sortedPaths:[], startImage:'' }
+// A file another app asked us to show (`--select <file>`) before the Explorer window existed:
+// the renderer collects it once its own startup (session restore) is done.
+let pendingReveal = null;
+ipcMain.handle('fx:pendingReveal', () => { const p = pendingReveal; pendingReveal = null; return p; });
+
+const argAfter = (argv, flag, n = 1) => {
+  const i = argv.indexOf(flag);
+  return i < 0 ? null : argv.slice(i + 1, i + 1 + n).map(a => a || '');
+};
+function surface(win) {
+  try { if (win.isMinimized()) win.restore(); win.show(); win.focus(); if (win.moveTop) win.moveTop(); } catch {}
+}
+
+// SHOW THIS FILE, IN THE ONE WINDOW. Another app (an image locator, a download manager) asks
+// to show a file: the running Explorer jumps to its folder and highlights it. Same folder as
+// now -> only the highlight moves (no reload); no Explorer window yet -> one opens and does it.
+// Never a new window per request.
+function revealInExplorer(file) {
+  if (!file || !path.isAbsolute(file)) return;
+  if (explorerWin && !explorerWin.isDestroyed()) {
+    surface(explorerWin);
+    explorerWin.webContents.send('fx:reveal', file);
+    return;
+  }
+  pendingReveal = file;
+  createExplorerWindow();
+}
+
+// OPEN THIS PICTURE, IN THE ONE PHOTOS WINDOW (`--photos-reuse <folder> <image>`): the newest
+// Photos window switches to it instead of a new window opening per request. Plain `--photos`
+// keeps opening its own window, as before.
+function showInPhotos(folder, image) {
+  const win = [...photosWins].filter(w => !w.isDestroyed()).pop();
+  if (win) {
+    surface(win);
+    win.webContents.send('photos:show', { folder: folder || path.dirname(image || ''), image: image || '' });
+    return;
+  }
+  createPhotosWindow(folder || path.dirname(image || ''), image || '');
+}
 
 ipcMain.handle('clip:set', (_, d) => {
   globalClipboard = d;
@@ -270,11 +310,20 @@ function createPhotosWindow(folder, imagePath, sortedImagePaths) {
 // Single instance: a 2nd launch (e.g. the dashboard opening an image via `--photos folder
 // image`) is routed INTO the already-running app instead of spawning another Electron —
 // instant, and no process pileup. If no instance is running, this one becomes it.
-const gotSingleInstanceLock = app.requestSingleInstanceLock();
+// What THIS launch asks for, read from its own argv: Chromium reorders a second instance's
+// command line before 'second-instance' sees it (a switch's value can land after the script
+// path), so `--select <file>` arrives intact only as additionalData.
+const launchAsk = {
+  select: (argAfter(process.argv, '--select') || [null])[0],
+  photosReuse: argAfter(process.argv, '--photos-reuse', 2),
+};
+const gotSingleInstanceLock = app.requestSingleInstanceLock(launchAsk);
 if (!gotSingleInstanceLock) {
   app.quit();
 } else {
-app.on('second-instance', (event, argv) => {
+app.on('second-instance', (event, argv, _cwd, ask) => {
+  if (ask && ask.select) return revealInExplorer(ask.select);
+  if (ask && Array.isArray(ask.photosReuse)) return showInPhotos(ask.photosReuse[0], ask.photosReuse[1]);
   const i = argv.indexOf('--photos');
   if (i >= 0) {
     createPhotosWindow(argv[i + 1] || path.join(HOME, 'Pictures'), argv[i + 2] || '');
@@ -299,7 +348,9 @@ app.whenReady().then(() => {
     if (fp.startsWith('/')) callback({ path: fp });
     else callback({ path: '/' + fp });
   });
-  if (isPhotosOnly) createPhotosWindow(process.argv[3] || path.join(HOME, 'Pictures'), process.argv[4] || '');
+  if (launchAsk.select) revealInExplorer(launchAsk.select);
+  else if (launchAsk.photosReuse) showInPhotos(launchAsk.photosReuse[0], launchAsk.photosReuse[1]);
+  else if (isPhotosOnly) createPhotosWindow(process.argv[3] || path.join(HOME, 'Pictures'), process.argv[4] || '');
   else createExplorerWindow();
   detectPriorUncleanExit(); // did the LAST session die without a clean shutdown? (OOM-kill etc.)
   checkPriorOOM();          // also try the kernel log for the *reason* (best-effort; needs journal perms)
