@@ -3,19 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' localthumb:; img-src 'self' localthumb: data: localthumb:;">
-<title>WinPhotos</title>
+<title>Fluent Photos</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Segoe UI Variable','Segoe UI',Ubuntu,'Noto Sans',system-ui,sans-serif;font-size:13px;color:#e0e0e0;background:#111;overflow:hidden;height:100vh;user-select:none}
 button{border:none;cursor:pointer;background:transparent;color:#e0e0e0;font-family:inherit}
 #app{display:flex;flex-direction:column;height:100vh}
-.titlebar{height:32px;background:#1a1a1a;display:flex;align-items:center;justify-content:space-between;padding:0 0 0 12px;border-bottom:1px solid #333;-webkit-app-region:drag;flex-shrink:0}
-.tl{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500}
-.wb{display:flex;-webkit-app-region:no-drag}.wb button{width:46px;height:32px;font-size:11px;display:flex;align-items:center;justify-content:center;transition:background .08s}.wb button:hover{background:rgba(255,255,255,.1)}.wb .cl:hover{background:#e81123;color:#fff}
-.bar{height:42px;background:#1a1a1a;display:flex;align-items:center;padding:0 16px;gap:8px;border-bottom:1px solid #333;flex-shrink:0}
-.btn{height:30px;padding:0 14px;border-radius:6px;font-size:13px;font-weight:500;transition:all .1s}.btn:hover{background:rgba(255,255,255,.1)}.btn.a{background:#60cdff;color:#000}
-.bar .sp{flex:1}
-.fbtn{height:30px;padding:0 12px;border-radius:6px;font-size:12px;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.06);transition:background .1s}.fbtn:hover{background:rgba(255,255,255,.12)}
+/* Window buttons (the window has no frame): Windows-style, red close. Never part of the drag area. */
+.wb{display:flex;-webkit-app-region:no-drag;margin-left:6px}.wb button{width:44px;height:40px;font-size:12px;display:flex;align-items:center;justify-content:center;transition:background .08s;border-radius:0}.wb button:hover{background:rgba(255,255,255,.1)}.wb .cl:hover{background:#e81123;color:#fff}
+/* Gallery header: one slim bar, draggable like a title bar. */
+.ghead{height:40px;display:flex;align-items:center;gap:6px;padding-left:14px;background:#161616;border-bottom:1px solid #262626;-webkit-app-region:drag;flex-shrink:0}
+.ghead .gt{font-size:13px;font-weight:600}.ghead .gc{font-size:12px;color:#8a8a8a;margin-left:4px}.ghead .sp{flex:1}
+.ghead .vb{-webkit-app-region:no-drag}
 /* Gallery */
 .gallery{flex:1;overflow-y:auto;padding:16px;background:#111}
 .gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px}
@@ -26,7 +25,7 @@ button{border:none;cursor:pointer;background:transparent;color:#e0e0e0;font-fami
 .gdate{grid-column:1/-1;font-size:14px;font-weight:600;padding:12px 0 4px}
 .gload{text-align:center;padding:60px;color:#999}
 /* Viewer */
-.viewer{flex:1;display:none;flex-direction:column;background:#000;position:relative}
+.viewer{position:fixed;inset:0;display:none;flex-direction:column;background:#0b0b0b;z-index:10}
 .viewer.on{display:flex}
 .vmain{flex:1;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
 /* Blurred instant backdrop (shows the cached thumb the moment you navigate, while full-res decodes) */
@@ -45,35 +44,37 @@ button{border:none;cursor:pointer;background:transparent;color:#e0e0e0;font-fami
 .viewer.chrome-hidden .vtop,.viewer.chrome-hidden .film,.viewer.chrome-hidden .arr{opacity:0;pointer-events:none}
 .vtop,.film{transition:opacity .2s}
 .viewer.film-off .film{display:none}
-/* OS FULLSCREEN (F11 / ⛶ button): hide the window's own chrome so only the content shows */
-body.fs .titlebar, body.fs .bar, body.fs .statusbar{display:none}
-.vtop{position:absolute;top:0;left:0;right:0;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:linear-gradient(rgba(0,0,0,.6),transparent);z-index:3}
+/* ONE slim bar over the picture (Windows 11 Photos): name and position on the left, tools and the
+   window buttons on the right. It is the window's drag area and fades out when the mouse rests. */
+.vtop{position:absolute;top:0;left:0;right:0;height:40px;display:flex;align-items:center;justify-content:space-between;padding-left:14px;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.35) 70%,transparent);z-index:3;-webkit-app-region:drag}
+.vtop .tools{display:flex;gap:2px;align-items:center;-webkit-app-region:no-drag}
+body.fs .wb{display:none}
 .vinfo{font-size:13px;display:flex;align-items:center;gap:10px}.vinfo .fn{font-weight:600}.vinfo .fc{opacity:.5;font-size:12px}
-.vb{width:36px;height:36px;border-radius:6px;font-size:14px;display:flex;align-items:center;justify-content:center;transition:background .1s}.vb:hover{background:rgba(255,255,255,.12)}.vb.act{background:rgba(96,205,255,.2);color:#60cdff}
+.vb{width:34px;height:32px;border-radius:6px;font-size:15px;display:flex;align-items:center;justify-content:center;transition:background .1s}.vb:hover{background:rgba(255,255,255,.12)}.vb.act{background:rgba(96,205,255,.2);color:#60cdff}
 .zl{font-size:12px;opacity:.5;min-width:44px;text-align:center}
 .vsep{width:1px;height:22px;background:rgba(255,255,255,.12);margin:0 4px}
 /* Filmstrip floats over the bottom of the image (Windows Photos) — it never reserves layout space,
    so the image occupies the entire viewport. Auto-hides with the rest of the chrome. */
 .film{position:absolute;left:0;right:0;bottom:0;height:80px;display:flex;align-items:center;gap:5px;padding:0 16px;overflow-x:auto;background:linear-gradient(transparent,rgba(10,10,10,.92) 40%);border-top:1px solid rgba(255,255,255,.04);z-index:3}
 .ft{width:56px;height:56px;border-radius:5px;overflow:hidden;cursor:pointer;border:2px solid transparent;opacity:.5;transition:all .1s;flex-shrink:0}.ft.a{border-color:#60cdff;opacity:1}.ft:hover{opacity:.8}.ft img{width:100%;height:100%;object-fit:cover}
-.ipanel{position:absolute;top:44px;right:0;bottom:0;width:280px;background:rgba(30,30,30,.97);border-left:1px solid rgba(255,255,255,.08);padding:20px;overflow-y:auto;z-index:4;animation:si .15s ease}
+.ipanel{position:absolute;top:40px;right:0;bottom:0;width:280px;background:rgba(30,30,30,.97);border-left:1px solid rgba(255,255,255,.08);padding:20px;overflow-y:auto;z-index:4;animation:si .15s ease}
 @keyframes si{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
 .ipanel h3{margin-bottom:16px;font-size:14px;font-weight:600}
 .ir{margin-bottom:12px}.ir .il{font-size:10px;color:rgba(255,255,255,.4);text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px}.ir .iv{font-size:13px;word-break:break-all}
 /* Drop zone */
 .dropzone{position:fixed;inset:0;z-index:9999;background:rgba(96,205,255,.08);border:3px dashed #60cdff;display:none;align-items:center;justify-content:center;font-size:16px;color:#60cdff;pointer-events:none}
 .dropzone.show{display:flex}
-.statusbar{height:26px;background:#1a1a1a;border-top:1px solid #333;display:flex;align-items:center;padding:0 16px;gap:16px;font-size:12px;color:#999;flex-shrink:0}
+/* Delete asks first, inside the window (Enter = delete, Esc = keep). */
+.cbar{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;background:rgba(32,32,32,.97);border:1px solid rgba(255,255,255,.1);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.5);z-index:6;font-size:13px}
+.cbar button{height:30px;padding:0 14px;border-radius:6px;background:rgba(255,255,255,.08)}.cbar button:hover{background:rgba(255,255,255,.16)}.cbar .del{background:#c42b1c;color:#fff}.cbar .del:hover{background:#d13a2b}
 </style>
 </head>
 <body>
 <div id="app">
-  <div class="titlebar"><div class="tl"><span>🖼️</span><span id="ttl">WinPhotos</span></div><div class="wb"><button onclick="api.winMin()">─</button><button onclick="api.winMax()">□</button><button class="cl" onclick="api.winClose()">✕</button></div></div>
-  <div class="bar" id="bar"></div>
+  <div class="ghead" id="bar"></div>
   <div class="gallery" id="gallery"></div>
   <div class="viewer" id="viewer"></div>
   <div class="dropzone" id="dropzone">Drop image here to add to folder</div>
-  <div class="statusbar" id="status"></div>
 </div>
 <script>
 let mode='gallery', images=[], vi=0, zoom=1, infoOn=false, curFolder='';
@@ -133,14 +134,17 @@ async function init(){
   updStat(); updTitle();
 }
 
+// Window buttons: the window has no frame, so every bar that can be on top carries them.
+const WB=`<div class="wb"><button title="Minimize" onclick="api.winMin()">─</button><button title="Maximize" onclick="api.winMax()">□</button><button class="cl" title="Close" onclick="api.winClose()">✕</button></div>`;
+function escH(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// The gallery's one header: folder name + count, then folder / subfolders / refresh as icons.
 function renderBar(){
   document.getElementById('bar').innerHTML=`
-    <button class="btn ${mode==='gallery'?'a':''}" onclick="toGallery()">🖼️ Gallery</button>
-    <button class="btn ${mode==='viewer'?'a':''}" onclick="if(images.length)showViewer(vi)">👁️ Viewer</button>
-    <div class="sp"></div>
-    <button class="fbtn" onclick="deepScan()">🔍 Scan Subfolders</button>
-    <button class="fbtn" onclick="changeFolder()">📁 ${curFolder.split('/').pop()||'/'}</button>
-    <button class="fbtn" onclick="doRefresh()">🔄</button>`;
+    <span class="gt">${escH(curFolder.split('/').pop()||'/')}</span><span class="gc"></span><div class="sp"></div>
+    <button class="vb" title="Open another folder" onclick="changeFolder()">📁</button>
+    <button class="vb" title="Include subfolders" onclick="deepScan()">🔍</button>
+    <button class="vb" title="Refresh (Ctrl+R)" onclick="doRefresh()">⟳</button>${WB}`;
+  updStat();
 }
 
 // ═══ GALLERY ═══
@@ -148,21 +152,28 @@ function renderGallery(){
   const el=document.getElementById('gallery');
   if(!images.length){ el.innerHTML='<div class="gload">📂 No images</div>'; return; }
   galCycle++;
+  // Date headings only when the dates are known (a list handed over by another window has none,
+  // and grouping it gave one "Invalid Date" heading).
+  const dated=images.some(i=>i.modifiedDate);
   const groups={};
-  for(const img of images){ const d=img.modifiedDate; if(!groups[d])groups[d]=[]; groups[d].push(img); }
+  for(const img of images){ const d=dated?img.modifiedDate:''; if(!groups[d])groups[d]=[]; groups[d].push(img); }
 
   let h='<div class="gg">';
   for(const[date,imgs] of Object.entries(groups)){
-    h+=`<div class="gdate">${fmtDate(date)}</div>`;
+    if(dated) h+=`<div class="gdate">${fmtDate(date)}</div>`;
     for(const img of imgs){
       const globalIdx = images.indexOf(img);
-      h+=`<div class="git" ondblclick="showViewer(${globalIdx})" draggable="true" ondragstart="startNativeDrag(event,'${esc(img.path)}')"><img data-gpath="${img.path}" data-greqid="" decoding="async" src=""><div class="gn">${img.name}</div></div>`;
+      // File names are data: escaped into the page, never placed in an inline handler.
+      h+=`<div class="git" data-i="${globalIdx}" draggable="true"><img data-gpath="${escH(img.path)}" data-greqid="" decoding="async" src=""><div class="gn">${escH(img.name)}</div></div>`;
     }
   }
   h+='</div>';
   el.innerHTML=h;
   loadGalThumbs();
 }
+// One listener each for every tile (open on click, drag the file out).
+document.getElementById('gallery').addEventListener('click', e => { const t=e.target.closest('.git'); if(t) showViewer(Number(t.dataset.i)); });
+document.getElementById('gallery').addEventListener('dragstart', e => { const t=e.target.closest('.git'); if(t && images[t.dataset.i]) startNativeDrag(e, images[t.dataset.i].path); });
 
 let galReqId=0;
 async function loadGalThumbs(){
@@ -221,9 +232,9 @@ if(window.api&&window.api.onPhotosShow) window.api.onPhotosShow(async ({folder,i
 
 // ═══ VIEWER ═══
 async function showViewer(idx){
-  mode='viewer'; vi=idx; zoom=1; panX=0; panY=0; infoOn=false; chromeHidden=false;
+  mode='viewer'; vi=idx; zoom=1; panX=0; panY=0; rot=0; infoOn=false; chromeHidden=false;
   document.getElementById('gallery').style.display='none';
-  document.getElementById('viewer').className='viewer on';
+  document.getElementById('viewer').className='viewer on'+(filmOn?'':' film-off');
   renderBar(); buildDOM(); await showCur(); preloadNear();
   showChrome(); // visible briefly, then auto-hides while idle
 }
@@ -234,7 +245,14 @@ function applyChrome(){ const v=document.getElementById('viewer'); if(v) v.class
 function showChrome(){ chromeHidden=false; applyChrome(); clearTimeout(idleTmr); idleTmr=setTimeout(()=>{ if(mode==='viewer'){ chromeHidden=true; applyChrome(); } }, 2600); }
 function hideChrome(){ chromeHidden=true; applyChrome(); clearTimeout(idleTmr); }
 function toggleChrome(){ if(mode!=='viewer') return; chromeHidden ? showChrome() : hideChrome(); }
-function toggleFilm(){ const v=document.getElementById('viewer'); if(v) v.classList.toggle('film-off'); }
+// The filmstrip is off until asked for (F / its button), like Windows 11 Photos.
+let filmOn=false;
+function toggleFilm(){
+  filmOn=!filmOn;
+  const v=document.getElementById('viewer'); if(v) v.classList.toggle('film-off', !filmOn);
+  const b=document.getElementById('filmBtn'); if(b) b.classList.toggle('act', filmOn);
+  if(filmOn) renderFilm();
+}
 // Any mouse movement in the viewer reveals the chrome and restarts the idle timer.
 document.addEventListener('mousemove', ()=>{ if(mode==='viewer' && chromeHidden) showChrome(); });
 
@@ -254,9 +272,23 @@ if(window.api&&window.api.onFullScreen) window.api.onFullScreen(on=>{
   }
 });
 
+// DELETE ASKS FIRST, inside the window: "Move to Trash?" with Delete (Enter) / Cancel (Esc).
+function askDelete(){
+  const img=images[vi]; if(!img||document.getElementById('cbar')) return;
+  const bar=document.createElement('div'); bar.className='cbar'; bar.id='cbar';
+  const t=document.createElement('span'); t.textContent=`Move “${img.name}” to the Trash?`;
+  // The question names ONE picture and deletes exactly that one, whatever is on screen by then.
+  const d=document.createElement('button'); d.className='del'; d.textContent='Delete'; d.onclick=()=>{ cancelDelete(); deleteCurrent(img.path); };
+  const c=document.createElement('button'); c.textContent='Cancel'; c.onclick=cancelDelete;
+  bar.dataset.path=img.path;
+  bar.append(t,d,c); document.getElementById('viewer').appendChild(bar); showChrome(); d.focus();
+}
+function cancelDelete(){ const b=document.getElementById('cbar'); if(b) b.remove(); }
 // Delete the current image (to Trash — recoverable) and advance, like Windows Photos.
-async function deleteCurrent(){
-  const img=images[vi]; if(!img) return;
+async function deleteCurrent(path){
+  const at=path ? images.findIndex(i=>i.path===path) : vi;
+  const img=images[at]; if(!img) return;
+  vi=at;
   const r=await api.trash(img.path);
   if(r&&r.ok){
     images.splice(vi,1); delete preloaded[img.path];
@@ -270,17 +302,21 @@ function buildDOM(){
   const v=document.getElementById('viewer');
   v.innerHTML=`
     <div class="vtop">
-      <div class="vinfo"><span>🖼️</span><span class="fn" id="vfn"></span><span class="fc" id="vfc"></span></div>
-      <div style="display:flex;gap:4px;align-items:center">
+      <div class="vinfo"><span class="fn" id="vfn"></span><span class="fc" id="vfc"></span></div>
+      <div class="tools">
+        <button class="vb" title="All photos (G)" onclick="toGallery()">⊞</button>
+        <div class="vsep"></div>
         <button class="vb" title="Zoom out (−)" onclick="zOut()">−</button>
         <span class="zl" id="zl">100%</span>
         <button class="vb" title="Zoom in (+)" onclick="zIn()">+</button>
+        <button class="vb" id="fitBtn" title="Fit (whole image) — click for Fill" onclick="toggleFitFill()">⊡</button>
         <div class="vsep"></div>
-        <button class="vb" id="infoBtn" onclick="infoOn=!infoOn;updUI()">ℹ️</button>
-        <button class="vb" id="filmBtn" title="Toggle filmstrip (F)" onclick="toggleFilm()">▦</button>
-        <button class="vb" id="fitBtn" title="Fit / Fill (use the whole screen)" onclick="toggleFitFill()">⊡</button>
-        <button class="vb" id="immBtn" title="Fullscreen (F11 / double-click image)" onclick="toggleFullScreen()">⛶</button>
-        <button class="vb" title="Back to gallery (Esc)" onclick="toGallery()">✕</button>
+        <button class="vb" title="Rotate (R)" onclick="rotate()">↻</button>
+        <button class="vb" title="Delete (Del)" onclick="askDelete()">🗑</button>
+        <button class="vb" id="infoBtn" title="Info (I)" onclick="infoOn=!infoOn;updUI()">ⓘ</button>
+        <button class="vb${filmOn?' act':''}" id="filmBtn" title="Filmstrip (F)" onclick="toggleFilm()">▤</button>
+        <button class="vb" id="immBtn" title="Fullscreen (F11 / double-click)" onclick="toggleFullScreen()">⛶</button>
+        ${WB}
       </div>
     </div>
     <div class="vmain" id="vmain" ondblclick="toggleFullScreen()">
@@ -342,12 +378,20 @@ function fitCanvas(){
   if(vcanvas.width!==bw||vcanvas.height!==bh){ vcanvas.width=bw; vcanvas.height=bh; }
   return true;
 }
+// ROTATION (view only, the file is never changed): 0/90/180/270. A quarter turn swaps the box.
+let rot=0;
+function dims(){ return rot%180 ? [liveBM.height, liveBM.width] : [liveBM.width, liveBM.height]; }
+function rotate(){
+  rot=(rot+90)%360; panX=0; panY=0;
+  if(gifImg && !gifImg.classList.contains('hid')) gifImg.style.transform=`rotate(${rot}deg) scale(${zoom})`;
+  else drawBM();
+}
 // Base scale = the "fit" (or "fill") scale at zoom=1, before the user's zoom multiplier.
 // Fit = contain but never enlarge past natural size; Fill = cover (crops).
 function baseScale(){
   if(!liveBM||!vcanvas) return 1;
   const dpr=window.devicePixelRatio||1;
-  const cw=vcanvas.width, ch=vcanvas.height, iw=liveBM.width, ih=liveBM.height;
+  const cw=vcanvas.width, ch=vcanvas.height, [iw, ih]=dims();
   const contain=Math.min(cw/iw, ch/ih), cover=Math.max(cw/iw, ch/ih);
   return fillMode ? cover : Math.min(contain, dpr);
 }
@@ -355,7 +399,7 @@ function baseScale(){
 // in an axis you can pan within ±(overflow/2); when it fits, that axis stays centered. Matches the
 // "the viewport always stays covered" feel of Windows Photos.
 function clampPan(scale){
-  const cw=vcanvas.width, ch=vcanvas.height, iw=liveBM.width, ih=liveBM.height;
+  const cw=vcanvas.width, ch=vcanvas.height, [iw, ih]=dims();
   const ox=(iw*scale-cw), oy=(ih*scale-ch);
   panX = ox<=0 ? 0 : Math.max(-ox/2, Math.min(ox/2, panX));
   panY = oy<=0 ? 0 : Math.max(-oy/2, Math.min(oy/2, panY));
@@ -363,8 +407,8 @@ function clampPan(scale){
 // True when the image overflows the viewport at the current zoom (so dragging it makes sense).
 function isPannable(){
   if(!liveBM||!vcanvas||(gifImg&&!gifImg.classList.contains('hid'))) return false;
-  const s=baseScale()*zoom;
-  return liveBM.width*s>vcanvas.width+1 || liveBM.height*s>vcanvas.height+1;
+  const s=baseScale()*zoom, [iw, ih]=dims();
+  return iw*s>vcanvas.width+1 || ih*s>vcanvas.height+1;
 }
 // Draw the currently-live bitmap with the active fit/fill + zoom + pan, then reflect pannability on
 // the cursor and toggle native-drag (only drag the file out when the image isn't pannable).
@@ -374,11 +418,14 @@ function drawBM(){
   const iw=liveBM.width, ih=liveBM.height;
   const scale=baseScale()*zoom;
   clampPan(scale);
-  const dw=iw*scale, dh=ih*scale;
-  const dx=(cw-dw)/2+panX, dy=(ch-dh)/2+panY;
   vctx.clearRect(0,0,cw,ch);
   vctx.imageSmoothingEnabled=true; vctx.imageSmoothingQuality='high';
-  vctx.drawImage(liveBM, dx, dy, dw, dh);
+  // Drawn about its centre so a quarter turn rotates in place.
+  vctx.save();
+  vctx.translate(cw/2+panX, ch/2+panY);
+  vctx.rotate(rot*Math.PI/180);
+  vctx.drawImage(liveBM, -iw*scale/2, -ih*scale/2, iw*scale, ih*scale);
+  vctx.restore();
   const pan=isPannable();
   vcanvas.draggable=!pan; // native drag-out only when not zoomed in
   if(!panning) vcanvas.style.cursor=pan?'grab':'';
@@ -388,10 +435,10 @@ function drawBM(){
 function zoomAt(nz, cx, cy){
   nz=Math.max(0.25, Math.min(8, nz));
   if(!liveBM||!vcanvas){ // GIF path (no canvas bitmap): plain scale, no anchor/pan
-    zoom=nz; if(gifImg && !gifImg.classList.contains('hid')) gifImg.style.transform=`scale(${zoom})`;
+    zoom=nz; if(gifImg && !gifImg.classList.contains('hid')) gifImg.style.transform=`rotate(${rot}deg) scale(${zoom})`;
     updZl(); return;
   }
-  const cw=vcanvas.width, ch=vcanvas.height, iw=liveBM.width, ih=liveBM.height;
+  const cw=vcanvas.width, ch=vcanvas.height, [iw, ih]=dims();
   if(cx==null) cx=cw/2; if(cy==null) cy=ch/2;
   const bs=baseScale(), s0=bs*zoom, s1=bs*nz;
   const dx0=(cw-iw*s0)/2+panX, dy0=(ch-ih*s0)/2+panY;
@@ -413,7 +460,8 @@ let displayBusy=false, displayTarget=null;
 async function display(idx){
   if(!images.length)return;
   vi=((idx%images.length)+images.length)%images.length;
-  zoom=1; panX=0; panY=0; // each image opens at fit, re-centred (matches Windows Photos)
+  if(document.getElementById('cbar')) cancelDelete(); // moving on closes the question about the last one
+  zoom=1; panX=0; panY=0; rot=0; // each image opens at fit, upright, re-centred (matches Windows Photos)
   updUI(); // instant counter/name feedback, even while a previous decode is still running
   if(displayBusy){ displayTarget=vi; return; } // a decode is in flight — keep only the latest target
   displayBusy=true;
@@ -428,7 +476,7 @@ async function display(idx){
         let url=preloaded[img.path]; if(!url){ url=await api.displayImage(img.path); preloaded[img.path]=url; }
         if(displayTarget!=null && displayTarget!==cur){ vi=displayTarget; continue; }
         if(liveBM){ liveBM.close(); liveBM=null; }
-        gifImg.style.transform='scale(1)'; gifImg.src=url; gifImg.classList.toggle('fill',fillMode); gifImg.classList.remove('hid'); vcanvas.classList.add('hid');
+        gifImg.style.transform='rotate(0deg) scale(1)'; gifImg.src=url; gifImg.classList.toggle('fill',fillMode); gifImg.classList.remove('hid'); vcanvas.classList.add('hid');
       } else {
         // Raster: bytes → ImageBitmap → canvas → close(). No <img> cache, no accumulation.
         let bm=null;
@@ -495,14 +543,14 @@ function updUI(){
   const ipc=document.getElementById('ipc');
   if(infoOn){
     ipc.innerHTML=`<div class="ipanel"><h3>File info</h3>
-      <div class="ir"><div class="il">Name</div><div class="iv">${img.name}</div></div>
-      <div class="ir"><div class="il">Type</div><div class="iv">${img.ext.toUpperCase()} Image</div></div>
+      <div class="ir"><div class="il">Name</div><div class="iv">${escH(img.name)}</div></div>
+      <div class="ir"><div class="il">Type</div><div class="iv">${escH((img.ext||'').toUpperCase())} Image</div></div>
       <div class="ir"><div class="il">Size</div><div class="iv">${fmt(img.size)}</div></div>
-      <div class="ir"><div class="il">Date</div><div class="iv">${img.modifiedDate}</div></div>
-      <div class="ir"><div class="il">Path</div><div class="iv">${img.path}</div></div>
+      <div class="ir"><div class="il">Date</div><div class="iv">${escH(img.modifiedDate||'—')}</div></div>
+      <div class="ir"><div class="il">Path</div><div class="iv">${escH(img.path)}</div></div>
     </div>`;
   } else ipc.innerHTML='';
-  updStat();
+  updStat(); updTitle();
 }
 
 // DEBOUNCED filmstrip. renderFilm() fires api.getThumb() for ~30 entries, and getThumb decodes in
@@ -511,7 +559,7 @@ function updUI(){
 // (flat memory, both windows gone — exactly the recurring "force quit"). We now only rebuild the
 // strip ~220ms AFTER navigation settles, so holding the arrow never touches the thumbnail decoder.
 let _filmTmr=null;
-function scheduleFilm(){ clearTimeout(_filmTmr); _filmTmr=setTimeout(()=>{ if(mode==='viewer' && !displayBusy) renderFilm(); }, 220); }
+function scheduleFilm(){ clearTimeout(_filmTmr); _filmTmr=setTimeout(()=>{ if(mode==='viewer' && !displayBusy && filmOn) renderFilm(); }, 220); }
 function renderFilm(){
   const fs=document.getElementById('film'); if(!fs)return;
   const s=Math.max(0,vi-15), e=Math.min(images.length,vi+15);
@@ -519,7 +567,7 @@ function renderFilm(){
   if(s>0) h+=`<div style="min-width:${s*61}px;flex-shrink:0"></div>`;
   for(let i=s;i<e;i++){
     const t=images[i], url=thumbUrls[t.path]||'';
-    h+=`<div class="ft${i===vi?' a':''}" onclick="jumpTo(${i})">${url?`<img src="${url}">`:`<img data-ftpath="${t.path}" src="" style="width:100%;height:100%;object-fit:cover;background:#333">`}</div>`;
+    h+=`<div class="ft${i===vi?' a':''}" onclick="jumpTo(${i})">${url?`<img src="${escH(url)}">`:`<img data-ftpath="${escH(t.path)}" src="" style="width:100%;height:100%;object-fit:cover;background:#333">`}</div>`;
   }
   fs.innerHTML=h;
   requestAnimationFrame(()=>{ const a=fs.querySelector('.ft.a'); if(a) a.scrollIntoView({behavior:'auto',block:'nearest',inline:'center'}); });
@@ -540,9 +588,18 @@ async function loadFilmstripThumbs(){
 // Buttons / keyboard zoom around the viewport centre (multiplicative — geometric steps feel native).
 function zIn(){ zoomAt(zoom*1.25); }
 function zOut(){ zoomAt(zoom*0.8); }
-function resetZoom(){ zoom=1; panX=0; panY=0; if(gifImg && !gifImg.classList.contains('hid')) gifImg.style.transform='scale(1)'; drawBM(); updZl(); }
+function resetZoom(){ zoom=1; panX=0; panY=0; if(gifImg && !gifImg.classList.contains('hid')) gifImg.style.transform=`rotate(${rot}deg) scale(1)`; drawBM(); updZl(); }
 
-function toGallery(){ mode='gallery'; chromeHidden=false; clearTimeout(idleTmr); document.getElementById('gallery').style.display=''; document.getElementById('viewer').className='viewer'; renderBar(); updStat(); }
+// Back to all photos. The gallery was never drawn when Photos opened straight on a picture, so
+// it came up empty ("12 images", no tiles): draw it the first time it is shown.
+function toGallery(){
+  mode='gallery'; chromeHidden=false; clearTimeout(idleTmr); cancelDelete();
+  document.getElementById('gallery').style.display=''; document.getElementById('viewer').className='viewer';
+  if(!document.querySelector('#gallery .git')) renderGallery();
+  renderBar(); updTitle();
+  const im=images[vi]; const el=im && document.querySelector(`#gallery img[data-gpath="${CSS.escape(im.path)}"]`);
+  if(el) el.closest('.git').scrollIntoView({block:'center'});
+}
 async function changeFolder(){ const f=await api.pickFolder(); if(f){ curFolder=f; preloaded={}; thumbUrls={}; images=await api.listImages(curFolder); renderGallery(); renderBar(); updStat(); updTitle(); } }
 async function doRefresh(){ preloaded={}; thumbUrls={}; images=await api.listImages(curFolder); renderGallery(); updStat(); }
 
@@ -572,17 +629,26 @@ document.addEventListener('drop', async e => {
 document.addEventListener('keydown', e => {
   if(e.key==='F11'){ e.preventDefault(); toggleFullScreen(); return; }
   if(e.key==='Escape' && isFS && mode!=='viewer'){ exitFullScreen(); return; }
+  if(mode==='viewer' && document.getElementById('cbar')){
+    if(e.key==='Enter'){ e.preventDefault(); const p=document.getElementById('cbar').dataset.path; cancelDelete(); deleteCurrent(p); }
+    else if(e.key==='Escape'){ e.preventDefault(); cancelDelete(); }
+    return; // the question is open: no other key acts
+  }
   if(mode==='viewer'){
     if(e.key==='ArrowRight'||e.key==='ArrowDown'){ e.preventDefault(); goNext(); }
     else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){ e.preventDefault(); goPrev(); }
-    else if(e.key==='Escape'){ if(isFS) exitFullScreen(); else if(chromeHidden) showChrome(); else toGallery(); }
+    else if(e.key==='Escape'){ if(isFS) exitFullScreen(); else if(infoOn){ infoOn=false; updUI(); } else if(chromeHidden) showChrome(); else toGallery(); }
+    else if(e.key==='Home'){ e.preventDefault(); jumpTo(0); }
+    else if(e.key==='End'){ e.preventDefault(); jumpTo(images.length-1); }
+    else if(e.key==='r'||e.key==='R'){ rotate(); }
+    else if(e.key==='g'||e.key==='G'){ toGallery(); }
     else if(e.key===' '){ e.preventDefault(); goNext(); }
     else if(e.key==='+'||e.key==='='){ zIn(); }
     else if(e.key==='-'||e.key==='_'){ zOut(); }
     else if(e.key==='0'){ resetZoom(); }
     else if(e.key==='f'||e.key==='F'){ toggleFilm(); }
     else if(e.key==='i'||e.key==='I'){ infoOn=!infoOn; updUI(); }
-    else if(e.key==='Delete'){ e.preventDefault(); deleteCurrent(); }
+    else if(e.key==='Delete'){ e.preventDefault(); askDelete(); }
     else if(e.key==='F11'){ e.preventDefault(); toggleFullScreen(); }
   }
 });
@@ -601,9 +667,8 @@ document.addEventListener('wheel', e => {
 
 function fmt(b){if(!b)return'—';if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';if(b<1073741824)return(b/1048576).toFixed(1)+' MB';return(b/1073741824).toFixed(1)+' GB'}
 function fmtDate(d){const now=new Date().toISOString().split('T')[0];if(d===now)return'Today';const y=new Date(Date.now()-864e5).toISOString().split('T')[0];if(d===y)return'Yesterday';return new Date(d+'T00:00:00').toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'})}
-function esc(s){return s.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
-function updStat(){document.getElementById('status').textContent=mode==='gallery'?`${images.length} images in ${curFolder.split('/').pop()||'/'}`:`${vi+1} of ${images.length} · ${images[vi]?.name||''}`}
-function updTitle(){document.getElementById('ttl').textContent='WinPhotos — '+(curFolder.split('/').pop()||'/')}
+function updStat(){ const gc=document.querySelector('#bar .gc'); if(gc) gc.textContent=`${images.length} picture${images.length===1?'':'s'}`; }
+function updTitle(){ document.title=(mode==='viewer'&&images[vi]?images[vi].name+' — ':'')+'Fluent Photos'; }
 
 if(window.api&&window.api.onRefresh) window.api.onRefresh(()=>doRefresh());
 init();

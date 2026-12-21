@@ -6,6 +6,20 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.11.0 — Fluent Photos, Windows 11 Photos style
+The viewer was five stacked bars (title bar, Gallery/Viewer tabs with Scan/folder/refresh, a
+toolbar, filmstrip, status bar) and was called "WinPhotos"; the Gallery came up empty when Photos
+opened straight on a picture. Now: the picture fills the window; ONE slim bar (name · "N of M" on
+the left; all photos, zoom, fit/fill, rotate, delete, info, filmstrip, fullscreen and the window
+buttons on the right) that is the drag area and fades when the mouse rests; arrows on hover;
+filmstrip only on F. The gallery has one slim header and draws its pictures.
+- [ ] Open a picture → only the picture and the slim bar; after ~3 s still → only the picture.
+- [ ] Drag the window by the bar; − □ ✕ work; double-click the picture → fullscreen.
+- [ ] R rotates the view (the file is not changed); the next picture opens upright.
+- [ ] Del → "Move … to the Trash?"; Esc keeps it, Enter deletes and shows the next picture.
+- [ ] F shows/hides the filmstrip (off at start); G or ⊞ → the gallery, with its pictures.
+- [ ] Home / End jump to the first / last picture; I shows info, Esc closes it.
+
 ## v1.10.5 — each app its own panel icon
 Explorer and Photos are one program; every window carried the class "electron", so the panel
 matched both to whichever menu entry started the program (Explorer showed the FP logo after an
