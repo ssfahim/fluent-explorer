@@ -18,7 +18,12 @@ thumbnails ~8-9 min -> 19 s; main process 1 GB+ -> ~150 MB (helper ~210 MB).
 - [ ] Step through a few hundred pictures in Photos → no crash; System Monitor shows the Electron
       main process staying around 150-200 MB.
 - [ ] `--photos-reuse` to another folder, then back (try a trailing `/`) → same window, no reload.
-- [ ] Without `node` on PATH (rename it temporarily) → thumbnails still appear (old in-process path).
+- [ ] Without `node` on PATH (rename it temporarily) → thumbnails still appear (old in-process path),
+      the app does not crash.
+- [ ] Kill the `thumb-worker.js` process while thumbnails are loading → the app stays up; a new one
+      starts and the rest of the thumbnails arrive.
+- [ ] The panel shows the **FE** logo for an Explorer window and **FP** for a Photos window (the
+      windows used an SVG icon, which Electron cannot use on Linux, so the panel showed a generic one).
 
 ## v1.10.3 — show a file from another app, in the one window
 Other apps (an image locator, a download manager) can now ask the running app to show a file:

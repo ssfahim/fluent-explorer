@@ -31,7 +31,7 @@ echo "  ✓ ffmpeg, smbclient, cifs-utils, clipboard tools"
 echo "[3/5] Copying files..."
 DIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$APP"
-for f in package.json main.js preload.js thumb-worker.js explorer.html photos.html icon.svg uninstall.sh LICENSE README.md; do
+for f in package.json main.js preload.js thumb-worker.js explorer.html photos.html icon.svg icon-explorer.png icon-photos.png uninstall.sh LICENSE README.md; do
   [ -f "$DIR/$f" ] && cp "$DIR/$f" "$APP/"
 done
 
@@ -69,7 +69,7 @@ cat > "$APPS/win-explorer.desktop" << EOF
 Name=Fluent Explorer
 Comment=Windows 11 Style File Manager
 Exec=$APP/launch-explorer.sh %U
-Icon=$ICON
+Icon=$APP/icon-explorer.png
 Terminal=false
 Type=Application
 Categories=System;FileTools;FileManager;
@@ -82,7 +82,7 @@ cat > "$APPS/win-photos.desktop" << EOF
 Name=Fluent Photos
 Comment=Windows 11 Style Photo Viewer
 Exec=$APP/launch-photos.sh %f
-Icon=$ICON
+Icon=$APP/icon-photos.png
 Terminal=false
 Type=Application
 Categories=Graphics;Viewer;Photography;

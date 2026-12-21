@@ -117,12 +117,31 @@ try {
 // If the helper cannot start (no `node`), the old in-process path is used unchanged.
 const HELPER = { proc: null, seq: 0, pending: new Map(), done: 0, broken: false };
 const HELPER_RECYCLE = 1500; // fresh helper after this many jobs: bounded memory, always
+// The system `node`, resolved up front: whether the helper can exist must be known BEFORE work
+// is shared out (a failed spawn is only reported later, by which time three jobs had already
+// been handed to it and then fell back into this process at the same moment).
+function findNode() {
+  const want = process.env.FX_NODE || 'node';
+  const cands = want.includes('/') ? [want] : (process.env.PATH || '').split(':').filter(Boolean).map(d => path.join(d, want));
+  for (const c of cands) { try { fs.accessSync(c, fs.constants.X_OK); return c; } catch {} }
+  return null;
+}
+// In-process decoding (the fallback) runs ONE AT A TIME, whoever asks: concurrent decodes inside
+// Electron crashed it (SIGTRAP) in testing.
+let inProcChain = Promise.resolve();
+function inProcess(fn) {
+  const run = inProcChain.then(fn, fn);
+  inProcChain = run.catch(() => {});
+  return run;
+}
 function helperStart() {
   if (HELPER.broken) return null;
   if (HELPER.proc) return HELPER.proc;
+  const nodeBin = findNode();
+  if (!nodeBin) { HELPER.broken = true; dbg({ event: 'helper_unavailable', error: 'no node on PATH' }); return null; }
   let proc;
   try {
-    proc = spawn(process.env.FX_NODE || 'node', [path.join(__dirname, 'thumb-worker.js')], {
+    proc = spawn(nodeBin, [path.join(__dirname, 'thumb-worker.js')], {
       stdio: ['pipe', 'pipe', 'ignore'],
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '' },
     });
@@ -134,17 +153,25 @@ function helperStart() {
     while ((i = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1);
       let r; try { r = JSON.parse(line); } catch { continue; }
+      if (r.ready) { proc.ready = true; continue; }
       if (r.fatal) { HELPER.broken = true; dbg({ event: 'helper_unavailable', error: r.fatal }); continue; }
       const cb = HELPER.pending.get(r.id);
       if (cb) { HELPER.pending.delete(r.id); cb(r); }
     }
   });
+  // Jobs waiting when the helper goes: if it never said "ready" (no node, no sharp) it cannot
+  // start here -- stop trying, and they get null -> the caller's own in-process path. If it
+  // died mid-job, that job fails alone (re-decoding the file in THIS process could take the
+  // app down with it) and the next job starts a fresh helper.
   const gone = (why) => {
     if (HELPER.proc !== proc) return;
     HELPER.proc = null;
-    for (const cb of HELPER.pending.values()) cb({ ok: false, error: why });
+    if (!proc.ready && !HELPER.broken) { HELPER.broken = true; dbg({ event: 'helper_unavailable', error: why }); }
+    for (const cb of HELPER.pending.values()) cb(proc.ready ? { ok: false, error: why } : null);
     HELPER.pending.clear();
   };
+  // A write to a helper that is gone raises 'error' on the pipe, not in the write call.
+  proc.stdin.on('error', () => gone('helper pipe closed'));
   proc.on('error', e => { HELPER.broken = true; dbg({ event: 'helper_unavailable', error: e.message }); gone('helper failed to start'); });
   proc.on('exit', (code, sig) => { if (code || sig) dbg({ event: 'helper_exit', code, sig }); gone('helper exited'); });
   HELPER.proc = proc; HELPER.done = 0;
@@ -337,7 +364,7 @@ function createExplorerWindow() {
   explorerWin = new BrowserWindow({
     width: 1280, height: 820, minWidth: 800, minHeight: 500, frame: false,
     webPreferences: { nodeIntegration: false, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
-    icon: path.join(__dirname, 'icon.svg'), backgroundColor: '#f3f3f3'
+    icon: path.join(__dirname, 'icon-explorer.png'), backgroundColor: '#f3f3f3' // PNG: an SVG gives no panel icon on Linux
   });
   explorerWin.loadFile('explorer.html');
   guardReload(explorerWin);
@@ -349,7 +376,7 @@ function createPhotosWindow(folder, imagePath, sortedImagePaths) {
   const win = new BrowserWindow({
     width: 1100, height: 750, minWidth: 700, minHeight: 500, frame: false,
     webPreferences: { nodeIntegration: false, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
-    icon: path.join(__dirname, 'icon.svg'), backgroundColor: '#111111'
+    icon: path.join(__dirname, 'icon-photos.png'), backgroundColor: '#111111'
   });
   // Store the sorted list BEFORE loading — Photos will request it on init, keyed to THIS
   // window's id so a second Photos window opening around the same time can't steal/clobber it.
@@ -662,7 +689,10 @@ async function generateThumbFile(fp, cp) {
   const h = await helperCall({ op: 'thumb', src: fp, dst: cp });
   if (h && h.ok) return true;
   if (h) dbg({ event: 'helper_thumb_fail', path: fp, error: h.error });
-  if (!h && sharp && SHARP_JPEG_OK) {
+  return inProcess(() => generateThumbInProcess(fp, cp, !h));
+}
+async function generateThumbInProcess(fp, cp, sharpOk) {
+  if (sharpOk && sharp && SHARP_JPEG_OK) {
     try {
       await sharp(fp, { failOn: 'none', limitInputPixels: 300000000 })
         .rotate() // honor EXIF orientation
@@ -746,10 +776,12 @@ ipcMain.handle('fs:generateThumbBatch', async (_, paths, batchId) => {
       dbg({ event: 'thumb_error', path: fp, error: e.message });
     }
   };
-  // THREE AT A TIME. The helper process does the decoding, so this no longer weighs on the UI;
-  // one at a time left the CPU mostly idle (measured, 1150 pictures cold: 62 s -> 19 s).
+  // THREE AT A TIME, in the helper only (measured, 1150 pictures cold: 62 s -> 19 s). The
+  // in-process fallback stays one at a time: concurrent decodes inside Electron crashed it
+  // (SIGTRAP) in testing, and one at a time is what that path always did.
   const queue = paths.slice();
-  await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+  const lanes = helperStart() ? 3 : 1;
+  await Promise.all(Array.from({ length: Math.min(lanes, queue.length) }, async () => {
     while (queue.length) await one(queue.shift());
   }));
   return results;
@@ -814,6 +846,9 @@ async function resolveDisplayPath(filePath) {
   const h = await helperCall({ op: 'display', src: fp, dst: cp, max: DISPLAY_MAX });
   if (h && h.ok) return h.small ? fp : cp;
   if (h) { dbg({ event: 'helper_display_fail', path: fp, error: h.error }); return fp; } // show the original
+  return inProcess(() => displayInProcess(fp, cp));
+}
+async function displayInProcess(fp, cp) {
   if (sharp && SHARP_JPEG_OK) {
     try {
       const meta = await sharp(fp).metadata();

@@ -205,7 +205,7 @@ async function deepScan(){
 // like a crash that restarted at the same picture. Another folder now loads its list here.
 const samePath=(a,b)=>(a||'').replace(/\/+$/,'')===(b||'').replace(/\/+$/,'');
 if(window.api&&window.api.onPhotosShow) window.api.onPhotosShow(async ({folder,image})=>{
-  folder=folder||image.slice(0,image.lastIndexOf('/'))||'/';
+  image=image||''; folder=folder||image.slice(0,image.lastIndexOf('/'))||'/';
   if(!samePath(folder,curFolder)||!images.some(i=>i.path===image)){
     const sd=await api.getSortedList(folder);
     const list=(sd&&sd.sortedPaths&&sd.sortedPaths.length)
@@ -216,7 +216,7 @@ if(window.api&&window.api.onPhotosShow) window.api.onPhotosShow(async ({folder,i
   }
   const idx=images.findIndex(i=>i.path===image);
   await showViewer(idx>=0?idx:0);
-  updTitle();
+  if(typeof updTitle==='function') updTitle();
 });
 
 // ═══ VIEWER ═══

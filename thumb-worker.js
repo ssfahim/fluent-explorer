@@ -44,6 +44,7 @@ async function display({ src, dst, max }) {
 }
 
 const ops = { thumb, display, rss: async () => ({ rssMB: Math.round(process.memoryUsage().rss / 1048576) }) };
+process.stdout.write(JSON.stringify({ id: 0, ready: true }) + '\n'); // main: jobs may come here now
 
 readline.createInterface({ input: process.stdin }).on('line', async (line) => {
   let req;
