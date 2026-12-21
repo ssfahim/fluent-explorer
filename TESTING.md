@@ -6,6 +6,25 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.10.4 — thumbnails in a helper process; Photos never reloads itself
+Image resizing (grid thumbnails, Photos filmstrip, screen-sized copies) now runs in
+`thumb-worker.js` on the system Node. Inside Electron, memory freed by the image library was
+never returned: the main process grew ~1.4 MB per thumbnail and ~5 MB per Photos picture, and
+past 1 GB every thumbnail waited a second. Measured on a 1150-picture folder: whole-folder
+thumbnails ~8-9 min -> 19 s; main process 1 GB+ -> ~150 MB (helper ~210 MB).
+- [ ] Open a big picture folder cold (clear Cache first) and scroll to the end → thumbnails keep up;
+      the perf log (`~/.cache/winex-performance.log`) has no `batch_paused_resources`.
+- [ ] `ps` shows one `node …/thumb-worker.js` next to Electron; it goes away when the app quits.
+- [ ] Step through a few hundred pictures in Photos → no crash; System Monitor shows the Electron
+      main process staying around 150-200 MB.
+- [ ] `--photos-reuse` to another folder, then back (try a trailing `/`) → same window, no reload.
+- [ ] Without `node` on PATH (rename it temporarily) → thumbnails still appear (old in-process path),
+      the app does not crash.
+- [ ] Kill the `thumb-worker.js` process while thumbnails are loading → the app stays up; a new one
+      starts and the rest of the thumbnails arrive.
+- [ ] The panel shows the **FE** logo for an Explorer window and **FP** for a Photos window (the
+      windows used an SVG icon, which Electron cannot use on Linux, so the panel showed a generic one).
+
 ## v1.10.3 — show a file from another app, in the one window
 Other apps (an image locator, a download manager) can now ask the running app to show a file:
 `fluent-explorer --select <file>` and `fluent-explorer --photos-reuse <folder> <image>`
