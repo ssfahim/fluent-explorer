@@ -67,6 +67,18 @@ body.fs .wb{display:none}
 /* Delete asks first, inside the window (Enter = delete, Esc = keep). */
 .cbar{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;background:rgba(32,32,32,.97);border:1px solid rgba(255,255,255,.1);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.5);z-index:6;font-size:13px}
 .cbar button{height:30px;padding:0 14px;border-radius:6px;background:rgba(255,255,255,.08)}.cbar button:hover{background:rgba(255,255,255,.16)}.cbar .del{background:#c42b1c;color:#fff}.cbar .del:hover{background:#d13a2b}
+/* EDIT MODE: the bar swaps its tools for the edit tools; nothing else floats over the picture. */
+.etools{display:none;gap:2px;align-items:center;-webkit-app-region:no-drag}
+.viewer.editing .etools{display:flex}.viewer.editing .vtop .tools{display:none}
+.viewer.editing .arr,.viewer.editing .film,.viewer.editing .vbg,.viewer.editing #ipc{display:none}
+.viewer.editing .vtop{background:#1b1b1b;border-bottom:1px solid #2a2a2a}
+.viewer.editing canvas{cursor:crosshair}
+.etools .vb{width:auto;min-width:34px;padding:0 8px;font-size:13px;gap:5px}
+.etools .vb:disabled{opacity:.35;cursor:default;background:transparent}
+.sw{width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.25);margin:0 2px;cursor:pointer;padding:0}.sw.act{border-color:#60cdff;box-shadow:0 0 0 2px rgba(96,205,255,.35)}
+.etools input[type=color]{width:24px;height:24px;border:none;background:none;padding:0;cursor:pointer}
+.etools .save{background:#60cdff;color:#000;font-weight:600}.etools .save:hover{background:#7ad5ff}
+.toast{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);padding:9px 16px;background:rgba(32,32,32,.97);border:1px solid rgba(255,255,255,.1);border-radius:8px;font-size:13px;z-index:7;pointer-events:none}
 </style>
 </head>
 <body>
@@ -232,6 +244,7 @@ if(window.api&&window.api.onPhotosShow) window.api.onPhotosShow(async ({folder,i
 
 // ═══ VIEWER ═══
 async function showViewer(idx){
+  if(ed) exitEdit(true);
   mode='viewer'; vi=idx; zoom=1; panX=0; panY=0; rot=0; infoOn=false; chromeHidden=false;
   document.getElementById('gallery').style.display='none';
   document.getElementById('viewer').className='viewer on'+(filmOn?'':' film-off');
@@ -242,7 +255,7 @@ async function showViewer(idx){
 // ═══ IMMERSIVE CHROME — auto-hide on idle, double-click / button toggles (like Windows Photos) ═══
 let chromeHidden=false, idleTmr=null;
 function applyChrome(){ const v=document.getElementById('viewer'); if(v) v.classList.toggle('chrome-hidden', chromeHidden && mode==='viewer'); }
-function showChrome(){ chromeHidden=false; applyChrome(); clearTimeout(idleTmr); idleTmr=setTimeout(()=>{ if(mode==='viewer'){ chromeHidden=true; applyChrome(); } }, 2600); }
+function showChrome(){ chromeHidden=false; applyChrome(); clearTimeout(idleTmr); idleTmr=setTimeout(()=>{ if(mode==='viewer' && !ed){ chromeHidden=true; applyChrome(); } }, 2600); }
 function hideChrome(){ chromeHidden=true; applyChrome(); clearTimeout(idleTmr); }
 function toggleChrome(){ if(mode!=='viewer') return; chromeHidden ? showChrome() : hideChrome(); }
 // The filmstrip is off until asked for (F / its button), like Windows 11 Photos.
@@ -312,14 +325,31 @@ function buildDOM(){
         <button class="vb" id="fitBtn" title="Fit (whole image) — click for Fill" onclick="toggleFitFill()">⊡</button>
         <div class="vsep"></div>
         <button class="vb" title="Rotate (R)" onclick="rotate()">↻</button>
+        <button class="vb" title="Edit: crop and shapes (E)" onclick="enterEdit()">✎</button>
         <button class="vb" title="Delete (Del)" onclick="askDelete()">🗑</button>
         <button class="vb" id="infoBtn" title="Info (I)" onclick="infoOn=!infoOn;updUI()">ⓘ</button>
         <button class="vb${filmOn?' act':''}" id="filmBtn" title="Filmstrip (F)" onclick="toggleFilm()">▤</button>
         <button class="vb" id="immBtn" title="Fullscreen (F11 / double-click)" onclick="toggleFullScreen()">⛶</button>
         ${WB}
       </div>
+      <div class="etools">
+        <button class="vb" data-tool="crop" title="Crop: drag a box, then Enter (C)">⬚ Crop</button>
+        <button class="vb" id="cropOk" title="Apply the crop (Enter)" onclick="applyCrop()">✓</button>
+        <button class="vb" data-tool="rect" title="Filled rectangle (B)">▬ Box</button>
+        <button class="vb" data-tool="ellipse" title="Filled ellipse (O)">⬬ Oval</button>
+        <div class="vsep"></div>
+        ${EDIT_COLORS.map(c=>`<button class="sw" data-color="${c}" style="background:${c}" title="${c}"></button>`).join('')}
+        <input type="color" id="ecol" title="Any colour">
+        <div class="vsep"></div>
+        <button class="vb" id="undoBtn" title="Undo (Ctrl+Z)" onclick="edUndo()">↶</button>
+        <button class="vb" id="redoBtn" title="Redo (Ctrl+Y)" onclick="edRedo()">↷</button>
+        <div class="vsep"></div>
+        <button class="vb save" id="saveBtn" title="Save as a new file next to this one (Ctrl+S)" onclick="saveCopy()">Save copy</button>
+        <button class="vb" title="Leave edit (Esc)" onclick="exitEdit()">Cancel</button>
+        ${WB}
+      </div>
     </div>
-    <div class="vmain" id="vmain" ondblclick="toggleFullScreen()">
+    <div class="vmain" id="vmain" ondblclick="if(!ed)toggleFullScreen()">
       <div class="vbg" id="vbg"></div>
       ${images.length>1?'<button class="arr l" title="Previous (←)" onclick="event.stopPropagation();goPrev()">‹</button>':''}
       ${images.length>1?'<button class="arr r" id="arrR" title="Next (→)" onclick="event.stopPropagation();goNext()">›</button>':''}
@@ -343,21 +373,27 @@ function buildDOM(){
   // DRAG-TO-PAN — when zoomed in past the viewport, click-drag moves the image (cursor shows grab/
   // grabbing). Uses pointer capture so the drag survives the cursor leaving the canvas.
   vcanvas.addEventListener('pointerdown', e => {
+    if(ed){ edDown(e); return; }
     if(e.button!==0 || !isPannable()) return;
     panning=true; panStart={ x:e.clientX, y:e.clientY, px:panX, py:panY };
     try{ vcanvas.setPointerCapture(e.pointerId); }catch{}
     vcanvas.style.cursor='grabbing'; e.preventDefault();
   });
   vcanvas.addEventListener('pointermove', e => {
+    if(ed){ edMove(e); return; }
     if(!panning) return;
     const dpr=window.devicePixelRatio||1;
     panX=panStart.px+(e.clientX-panStart.x)*dpr;
     panY=panStart.py+(e.clientY-panStart.y)*dpr;
     drawBM();
   });
-  const endPan = e => { if(!panning) return; panning=false; try{ vcanvas.releasePointerCapture(e.pointerId); }catch{} vcanvas.style.cursor=isPannable()?'grab':''; };
+  const endPan = e => { if(ed){ edUp(e); return; } if(!panning) return; panning=false; try{ vcanvas.releasePointerCapture(e.pointerId); }catch{} vcanvas.style.cursor=isPannable()?'grab':''; };
   vcanvas.addEventListener('pointerup', endPan);
   vcanvas.addEventListener('pointercancel', endPan);
+  // Edit tools: one listener for the tool buttons and colour swatches.
+  const et=document.querySelector('.etools');
+  et.addEventListener('click', e => { const b=e.target.closest('[data-tool],[data-color]'); if(!b) return; if(b.dataset.tool) edTool(b.dataset.tool); else edColor(b.dataset.color); });
+  document.getElementById('ecol').addEventListener('input', e => edColor(e.target.value));
 }
 
 // ═══ FLAT-MEMORY CANVAS RENDERER ═══════════════════════════════════════════════════════════════
@@ -413,6 +449,7 @@ function isPannable(){
 // Draw the currently-live bitmap with the active fit/fill + zoom + pan, then reflect pannability on
 // the cursor and toggle native-drag (only drag the file out when the image isn't pannable).
 function drawBM(){
+  if(ed){ edLayout(); return; } // editing draws its own picture
   if(!liveBM||!vctx||!vcanvas) return;
   const cw=vcanvas.width, ch=vcanvas.height;
   const iw=liveBM.width, ih=liveBM.height;
@@ -459,6 +496,7 @@ function evToCanvas(e){
 let displayBusy=false, displayTarget=null;
 async function display(idx){
   if(!images.length)return;
+  if(ed) exitEdit(true); // another picture was asked for (e.g. from outside): leave edit first
   vi=((idx%images.length)+images.length)%images.length;
   if(document.getElementById('cbar')) cancelDelete(); // moving on closes the question about the last one
   zoom=1; panX=0; panY=0; rot=0; // each image opens at fit, upright, re-centred (matches Windows Photos)
@@ -603,6 +641,203 @@ function toGallery(){
 async function changeFolder(){ const f=await api.pickFolder(); if(f){ curFolder=f; preloaded={}; thumbUrls={}; images=await api.listImages(curFolder); renderGallery(); renderBar(); updStat(); updTitle(); } }
 async function doRefresh(){ preloaded={}; thumbUrls={}; images=await api.listImages(curFolder); renderGallery(); updStat(); }
 
+// ═══ EDIT MODE: crop, filled shapes, undo/redo, Save copy ═══════════════════════════════════════
+// Works on the full-resolution ORIGINAL (the viewer shows a display-sized copy). Edits are a list of
+// steps in picture pixels: shapes, and crops (each crop lies inside the one before, so the last crop
+// is the visible window). Undo pops a step; nothing touches the file until "Save copy", which writes
+// a NEW file next to the original. The view's rotation (R) is carried into the edit.
+const EDIT_COLORS=['#000000','#ffffff','#e81123','#ffb900','#0078d4','#107c10'];
+let ed=null;
+function toast(msg){
+  const v=document.getElementById('viewer'); if(!v) return;
+  let t=document.getElementById('toast'); if(!t){ t=document.createElement('div'); t.id='toast'; t.className='toast'; v.appendChild(t); }
+  t.textContent=msg; clearTimeout(toast.t); toast.t=setTimeout(()=>t.remove(), 3500);
+}
+async function enterEdit(){
+  const img=images[vi]; if(ed||mode!=='viewer'||!img||edEnter.busy) return;
+  if((img.ext||'').toLowerCase()==='gif'){ toast('Animated GIFs can’t be edited'); return; }
+  edEnter.busy=true;
+  try{ await edEnter(img); } finally{ edEnter.busy=false; }
+}
+async function edEnter(img){
+  cancelDelete();
+  let bm=null;
+  try{ const r=await api.readOriginal(img.path); if(r&&r.ok) bm=await createImageBitmap(new Blob([r.buf])); else { toast('Can’t edit: '+((r&&r.error)||'unreadable')); return; } }
+  catch(e){ logClientErr('edit-decode', img.path, e); toast('This picture’s format can’t be edited'); return; }
+  if(images[vi]!==img||mode!=='viewer'){ bm.close(); return; } // moved on while it loaded
+  let base=bm;
+  if(rot){ // bake the view's rotation into the picture being edited
+    const q=rot%180, oc=new OffscreenCanvas(q?bm.height:bm.width, q?bm.width:bm.height), c=oc.getContext('2d');
+    c.translate(oc.width/2, oc.height/2); c.rotate(rot*Math.PI/180); c.drawImage(bm, -bm.width/2, -bm.height/2);
+    bm.close(); base=oc.transferToImageBitmap();
+  }
+  ed={ path:img.path, ext:(img.ext||'').toLowerCase(), base, W:base.width, H:base.height, ops:[], redo:[], tool:'crop', color:'#000000', sel:null, drag:null, pv:null, v:null };
+  infoOn=false; document.getElementById('ipc').innerHTML='';
+  document.getElementById('viewer').classList.add('editing');
+  clearTimeout(idleTmr); chromeHidden=false; applyChrome();
+  vcanvas.draggable=false; vcanvas.classList.remove('hid'); gifImg.classList.add('hid');
+  edTool('crop'); edColor('#000000'); edLayout();
+}
+// Leave edit. With unsaved edits it asks first, inside the window (Enter = discard, Esc = keep).
+function exitEdit(force){
+  if(!ed) return;
+  if(!force && ed.ops.length){
+    if(document.getElementById('dbar')) return;
+    const bar=document.createElement('div'); bar.className='cbar'; bar.id='dbar';
+    const t=document.createElement('span'); t.textContent='Discard your edits?';
+    const d=document.createElement('button'); d.className='del'; d.textContent='Discard'; d.onclick=()=>exitEdit(true);
+    const k=document.createElement('button'); k.textContent='Keep editing'; k.onclick=()=>bar.remove();
+    bar.append(t,d,k); document.getElementById('viewer').appendChild(bar); d.focus(); return;
+  }
+  const b=document.getElementById('dbar'); if(b) b.remove();
+  try{ ed.base.close(); }catch{}
+  ed=null;
+  const v=document.getElementById('viewer'); if(v) v.classList.remove('editing');
+  if(vcanvas){ fitCanvas(); drawBM(); }
+  showChrome();
+}
+const edCrop=()=>{ for(let i=ed.ops.length-1;i>=0;i--) if(ed.ops[i].t==='crop') return ed.ops[i]; return {x:0,y:0,w:ed.W,h:ed.H}; };
+// Fit the visible part of the picture below the bar, and draw it once at that size (pv), so moving
+// the mouse only repaints a screen-sized picture, never the full-resolution one.
+function edLayout(){
+  if(!ed||!fitCanvas()) return;
+  const dpr=window.devicePixelRatio||1, cw=vcanvas.width, ch=vcanvas.height, top=40*dpr, pad=16*dpr;
+  const c=edCrop(), aw=Math.max(1,cw-2*pad), ah=Math.max(1,ch-top-2*pad);
+  const s=Math.min(aw/c.w, ah/c.h), pw=Math.max(1,Math.round(c.w*s)), ph=Math.max(1,Math.round(c.h*s));
+  ed.v={ s, dx:Math.round((cw-pw)/2), dy:Math.round(top+pad+(ah-ph)/2), pw, ph, c };
+  const pv=new OffscreenCanvas(pw,ph), x=pv.getContext('2d');
+  x.imageSmoothingEnabled=true; x.imageSmoothingQuality='high';
+  x.drawImage(ed.base, c.x, c.y, c.w, c.h, 0, 0, pw, ph);
+  ed.pv=pv; edDraw(); edBtns();
+}
+function edShape(ctx, o, map){
+  const a=map(o.x,o.y), b=map(o.x+o.w,o.y+o.h);
+  ctx.fillStyle=o.color; ctx.beginPath();
+  if(o.t==='ellipse') ctx.ellipse((a.x+b.x)/2, (a.y+b.y)/2, (b.x-a.x)/2, (b.y-a.y)/2, 0, 0, Math.PI*2);
+  else ctx.rect(a.x, a.y, b.x-a.x, b.y-a.y);
+  ctx.fill();
+}
+function edDraw(){
+  if(!ed||!ed.v) return;
+  const {s,dx,dy,pw,ph,c}=ed.v, x=vctx;
+  x.setTransform(1,0,0,1,0,0); x.fillStyle='#0b0b0b'; x.fillRect(0,0,vcanvas.width,vcanvas.height);
+  x.drawImage(ed.pv, dx, dy);
+  const map=(px,py)=>({ x:dx+(px-c.x)*s, y:dy+(py-c.y)*s });
+  x.save(); x.beginPath(); x.rect(dx,dy,pw,ph); x.clip();
+  for(const o of ed.ops) if(o.t!=='crop') edShape(x, o, map);
+  const d=ed.drag&&edRect(ed.drag);
+  if(d && ed.tool!=='crop') edShape(x, {...d, t:ed.tool, color:ed.color}, map);
+  const sel=(d && ed.tool==='crop') ? d : ed.sel;
+  if(sel){ // darken everything outside the crop box, outline it and give its size in pixels
+    const a=map(sel.x,sel.y), b=map(sel.x+sel.w,sel.y+sel.h);
+    x.fillStyle='rgba(0,0,0,.6)'; x.beginPath(); x.rect(dx,dy,pw,ph); x.rect(a.x,a.y,b.x-a.x,b.y-a.y); x.fill('evenodd');
+    x.strokeStyle='#fff'; x.lineWidth=Math.max(1,window.devicePixelRatio||1); x.strokeRect(a.x+.5,a.y+.5,b.x-a.x-1,b.y-a.y-1);
+    x.font=`${12*(window.devicePixelRatio||1)}px sans-serif`; x.fillStyle='#fff'; x.fillText(`${sel.w} × ${sel.h}`, a.x+6, Math.max(dy+16,a.y-6));
+  }
+  x.restore();
+}
+// Screen point → picture pixel, held inside the visible part of the picture.
+function edPt(e){
+  const p=evToCanvas(e), {s,dx,dy,c}=ed.v;
+  return { x:Math.max(c.x, Math.min(c.x+c.w, Math.round(c.x+(p.x-dx)/s))), y:Math.max(c.y, Math.min(c.y+c.h, Math.round(c.y+(p.y-dy)/s))) };
+}
+const edRect=d=>({ x:Math.min(d.x0,d.x1), y:Math.min(d.y0,d.y1), w:Math.abs(d.x1-d.x0), h:Math.abs(d.y1-d.y0) });
+function edDown(e){
+  if(e.button!==0||!ed.v) return;
+  const p=edPt(e); ed.drag={ x0:p.x, y0:p.y, x1:p.x, y1:p.y };
+  try{ vcanvas.setPointerCapture(e.pointerId); }catch{}
+  e.preventDefault();
+}
+function edMove(e){ if(!ed.drag) return; const p=edPt(e); ed.drag.x1=p.x; ed.drag.y1=p.y; edDraw(); }
+function edUp(e){
+  if(!ed.drag) return;
+  try{ vcanvas.releasePointerCapture(e.pointerId); }catch{}
+  const r=edRect(ed.drag); ed.drag=null;
+  const big=r.w>=2&&r.h>=2;
+  if(ed.tool==='crop') ed.sel=big?r:null;
+  else if(big){ ed.ops.push({ t:ed.tool, ...r, color:ed.color }); ed.redo=[]; }
+  edDraw(); edBtns();
+}
+function applyCrop(){
+  if(!ed||!ed.sel) return;
+  ed.ops.push({ t:'crop', ...ed.sel }); ed.sel=null; ed.redo=[]; edLayout();
+}
+function edUndo(){
+  if(!ed) return;
+  if(ed.sel){ ed.sel=null; edDraw(); edBtns(); return; }
+  const o=ed.ops.pop(); if(!o) return; ed.redo.push(o);
+  if(o.t==='crop') edLayout(); else { edDraw(); edBtns(); }
+}
+function edRedo(){
+  if(!ed) return;
+  const o=ed.redo.pop(); if(!o) return; ed.ops.push(o); ed.sel=null;
+  if(o.t==='crop') edLayout(); else { edDraw(); edBtns(); }
+}
+function edTool(t){
+  if(!ed) return; ed.tool=t; if(t!=='crop') ed.sel=null;
+  document.querySelectorAll('.etools [data-tool]').forEach(b=>b.classList.toggle('act', b.dataset.tool===t));
+  edDraw(); edBtns();
+}
+function edColor(c){
+  if(!ed) return; ed.color=c;
+  document.querySelectorAll('.etools .sw').forEach(b=>b.classList.toggle('act', b.dataset.color===c));
+  const i=document.getElementById('ecol'); if(i&&i.value!==c) i.value=c;
+}
+function edBtns(){
+  if(!ed) return;
+  const set=(id,on)=>{ const b=document.getElementById(id); if(b) b.disabled=!on; };
+  set('undoBtn', ed.ops.length||ed.sel); set('redoBtn', ed.redo.length);
+  set('cropOk', ed.tool==='crop'&&ed.sel); set('saveBtn', ed.ops.length||ed.sel);
+  const ok=document.getElementById('cropOk'); if(ok) ok.style.display=ed.tool==='crop'?'':'none';
+}
+// The finished picture at full resolution: the visible part, with every shape drawn on it.
+async function edRender(){
+  const c=edCrop(), oc=new OffscreenCanvas(c.w, c.h), x=oc.getContext('2d');
+  const ext=ed.ext==='png'?'png':ed.ext==='webp'?'webp':'jpg';
+  if(ext==='jpg'){ x.fillStyle='#fff'; x.fillRect(0,0,c.w,c.h); } // JPEG has no transparency
+  x.drawImage(ed.base, -c.x, -c.y);
+  for(const o of ed.ops) if(o.t!=='crop') edShape(x, o, (px,py)=>({ x:px-c.x, y:py-c.y }));
+  const blob=await oc.convertToBlob({ type:ext==='jpg'?'image/jpeg':'image/'+ext, quality:0.92 });
+  return { ext, bytes:new Uint8Array(await blob.arrayBuffer()) };
+}
+async function saveCopy(){
+  if(!ed||saveCopy.busy) return;
+  if(ed.sel) applyCrop(); // a drawn but unapplied crop box counts
+  if(!ed.ops.length){ toast('Nothing to save yet'); return; }
+  saveCopy.busy=true;
+  try{
+    const src=ed.path, {ext,bytes}=await edRender();
+    const r=await api.saveEditedCopy(src, ext, bytes);
+    if(!r||!r.ok){ toast('Couldn’t save: '+((r&&r.error)||'unknown error')); return; }
+    const name=r.path.split('/').pop();
+    exitEdit(true);
+    // The copy joins the list right after its original and is shown, like Windows Photos.
+    const at=images.findIndex(i=>i.path===src);
+    images.splice(at+1, 0, { name, path:r.path, ext, size:bytes.byteLength, modified:'', modifiedDate:'' });
+    if(document.querySelector('#gallery .git')) document.getElementById('gallery').innerHTML=''; // redrawn when next shown
+    await display(at+1);
+    toast('Saved a copy: '+name);
+  } catch(e){ logClientErr('edit-save', ed&&ed.path, e); toast('Couldn’t save: '+((e&&e.message)||e)); }
+  finally{ saveCopy.busy=false; }
+}
+function edKey(e){
+  const k=e.key, ctl=e.ctrlKey||e.metaKey;
+  if(document.getElementById('dbar')){
+    if(k==='Enter'){ e.preventDefault(); exitEdit(true); }
+    else if(k==='Escape'){ e.preventDefault(); document.getElementById('dbar').remove(); }
+    return;
+  }
+  if(ctl&&(k==='z'||k==='Z')&&!e.shiftKey){ e.preventDefault(); edUndo(); }
+  else if(ctl&&(k==='y'||k==='Y'||((k==='z'||k==='Z')&&e.shiftKey))){ e.preventDefault(); edRedo(); }
+  else if(ctl&&(k==='s'||k==='S')){ e.preventDefault(); saveCopy(); }
+  else if(ctl) return;
+  else if(k==='Enter'){ e.preventDefault(); applyCrop(); }
+  else if(k==='Escape'){ e.preventDefault(); if(ed.drag){ ed.drag=null; edDraw(); } else if(ed.sel){ ed.sel=null; edDraw(); edBtns(); } else exitEdit(); }
+  else if(k==='c'||k==='C') edTool('crop');
+  else if(k==='b'||k==='B') edTool('rect');
+  else if(k==='o'||k==='O') edTool('ellipse');
+}
+
 // ═══ NATIVE DRAG (from gallery items) ═══
 function startNativeDrag(ev, filePath){
   ev.preventDefault();
@@ -629,6 +864,7 @@ document.addEventListener('drop', async e => {
 document.addEventListener('keydown', e => {
   if(e.key==='F11'){ e.preventDefault(); toggleFullScreen(); return; }
   if(e.key==='Escape' && isFS && mode!=='viewer'){ exitFullScreen(); return; }
+  if(mode==='viewer' && ed){ edKey(e); return; }
   if(mode==='viewer' && document.getElementById('cbar')){
     if(e.key==='Enter'){ e.preventDefault(); const p=document.getElementById('cbar').dataset.path; cancelDelete(); deleteCurrent(p); }
     else if(e.key==='Escape'){ e.preventDefault(); cancelDelete(); }
@@ -647,6 +883,7 @@ document.addEventListener('keydown', e => {
     else if(e.key==='-'||e.key==='_'){ zOut(); }
     else if(e.key==='0'){ resetZoom(); }
     else if(e.key==='f'||e.key==='F'){ toggleFilm(); }
+    else if(e.key==='e'||e.key==='E'){ enterEdit(); }
     else if(e.key==='i'||e.key==='I'){ infoOn=!infoOn; updUI(); }
     else if(e.key==='Delete'){ e.preventDefault(); askDelete(); }
     else if(e.key==='F11'){ e.preventDefault(); toggleFullScreen(); }
@@ -659,6 +896,7 @@ document.addEventListener('keydown', e => {
 document.addEventListener('wheel', e => {
   if(mode!=='viewer') return;
   e.preventDefault();
+  if(ed) return; // no zoom while editing
   const c = (vcanvas && !vcanvas.classList.contains('hid')) ? evToCanvas(e) : {x:null,y:null};
   const nz = e.ctrlKey ? zoom*Math.exp(-e.deltaY*0.01)        // pinch — smooth
                        : zoom*(e.deltaY<0 ? 1.25 : 0.8);      // wheel notch — stepped

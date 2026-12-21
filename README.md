@@ -105,6 +105,9 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   **←/→** keys; **Esc** exits to the gallery. Plus: a blurred instant backdrop + neighbour
   preloading/decoding so paging feels instant, **F** toggles the filmstrip, mouse-wheel / `+` `-`
   zoom, `Ctrl+0` fit, `F11` fullscreen.
+- **Quick edits in Fluent Photos.** Press **E** on a picture: crop, filled boxes and ovals in any
+  colour, undo/redo, then **Save copy** writes `<name>-edited.<ext>` next to the original (which is
+  never touched). Full resolution; the view's rotation is carried into the copy.
 - **Explorer type-ahead.** Start typing a filename to jump to it (Windows Explorer behaviour).
 - **Home-PC GPU acceleration.** Image rasterization is offloaded to the GPU (enabled even on
   Chromium-blocklisted Linux GPUs) for smoother rendering and lower CPU. If a flaky driver causes
