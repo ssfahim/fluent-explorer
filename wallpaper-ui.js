@@ -99,13 +99,20 @@
     q.appendChild(row); document.body.appendChild(q);
     row.lastChild.focus();
   }
+  // One shuffle at a time: Set and S wait for it; a Cancel during it is honoured when it ends.
+  let pvBusy = false, pvCancelled = false;
   async function shuffle() {
-    const q = document.querySelector('.wall-pv'); if (!q) return;
-    q.querySelectorAll('button').forEach(b => { b.disabled = true; });
-    showPreview(await api.wallShuffle());
+    const q = document.querySelector('.wall-pv'); if (!q || pvBusy) return;
+    pvBusy = true; pvCancelled = false;
+    q.querySelectorAll('button').forEach(b => { if (b.textContent !== 'Cancel') b.disabled = true; });
+    try {
+      const r = await api.wallShuffle();
+      if (pvCancelled) api.wallPreviewCancel(); else showPreview(r);
+    } finally { pvBusy = false; }
   }
-  function cancelPreview() { closeQ(); api.wallPreviewCancel(); }
+  function cancelPreview() { closeQ(); if (pvBusy) pvCancelled = true; else api.wallPreviewCancel(); }
   function setPreview() {
+    if (pvBusy) return;
     closeQ();
     apply(api.wallPreviewSet(), 'Wallpaper set');
   }
