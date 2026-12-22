@@ -1094,7 +1094,6 @@ ipcMain.handle('session:load', async () => {
 // to fill, a narrow one alone in the middle on black, or two side by side. The desktop's own
 // fit setting is left alone (an exact-size picture looks the same under every one of them).
 const WALL_DIR = path.join(HOME, '.local/share/fluent-explorer/wallpapers');
-const WALL_KEEP = 5;            // older composed pictures are removed; only files named by us
 const WALL_RE = /^wall-\d+\.jpg$/;
 const WALL_MAX = 6;             // pictures on one wallpaper
 let wallPicks = [];             // pictures picked so far for a shared wallpaper, in order
@@ -1152,11 +1151,86 @@ async function wallApply(file) {
   await gset(['set', schema, 'picture-uri', uri]);
   if (schema === 'org.gnome.desktop.background') { try { await gset(['set', schema, 'picture-uri-dark', uri]); } catch {} }
   try { if ((await gset(['get', schema, 'picture-options'])).replace(/'/g, '') === 'none') await gset(['set', schema, 'picture-options', 'zoom']); } catch {}
-  try { // keep the last few; never touch a file we did not name
-    const ours = (await fs.promises.readdir(WALL_DIR)).filter(n => WALL_RE.test(n)).sort();
-    for (const n of ours.slice(0, Math.max(0, ours.length - WALL_KEEP))) if (path.join(WALL_DIR, n) !== file) await fs.promises.unlink(path.join(WALL_DIR, n));
-  } catch {}
 }
+// RECENT WALLPAPERS: every wallpaper set is kept (wall-<ms>.jpg) and listed in history.json,
+// newest use first, with the pictures, order and drag positions it was made from:
+// [{ file, paths, focus, t }]. Nothing is removed unless the user removes it (to the Trash).
+// Wallpapers on disk that the list doesn't name (made before the list existed) are added to it.
+const WALL_HIST = path.join(WALL_DIR, 'history.json');
+let wallHistQ = Promise.resolve(); // one read-change-write at a time
+function wallHistory(change) {
+  const run = wallHistQ.then(async () => {
+    let list = [];
+    try { const a = JSON.parse(await fs.promises.readFile(WALL_HIST, 'utf8')); if (Array.isArray(a)) list = a; } catch {}
+    let names = [];
+    try { names = (await fs.promises.readdir(WALL_DIR)).filter(n => WALL_RE.test(n)); } catch {}
+    const onDisk = new Set(names.map(n => path.join(WALL_DIR, n)));
+    const seen = new Set();
+    list = list.filter(e => e && typeof e.file === 'string' && onDisk.has(e.file) && !seen.has(e.file) && seen.add(e.file))
+      .map(e => ({ file: e.file, paths: Array.isArray(e.paths) ? e.paths.filter(p => typeof p === 'string') : [],
+        focus: e.focus && typeof e.focus === 'object' ? e.focus : {}, t: Number(e.t) || 0 }));
+    const named = new Set(list.map(e => e.file));
+    for (const f of onDisk) if (!named.has(f)) list.push({ file: f, paths: [], focus: {}, t: Number(path.basename(f).slice(5, -4)) || 0 });
+    const before = JSON.stringify(list);
+    const out = change ? change(list) : list;
+    list.sort((a, b) => b.t - a.t);
+    if (JSON.stringify(list) !== before || change) {
+      await fs.promises.mkdir(WALL_DIR, { recursive: true });
+      const tmp = WALL_HIST + '.tmp';
+      await fs.promises.writeFile(tmp, JSON.stringify(list), { mode: 0o600 });
+      await fs.promises.rename(tmp, WALL_HIST);
+    }
+    return out === undefined ? list : out;
+  });
+  wallHistQ = run.catch(() => {});
+  return run;
+}
+async function wallCurrentFile() {
+  for (const schema of ['org.cinnamon.desktop.background', 'org.gnome.desktop.background']) {
+    try { const u = (await gset(['get', schema, 'picture-uri'])).replace(/^'|'$/g, ''); if (u.startsWith('file://')) return fileURLToPath(u); } catch {}
+  }
+  return '';
+}
+const wallEntry = (list, id) => list.find(e => path.basename(e.file) === id);
+ipcMain.handle('wall:recent', async () => {
+  try {
+    const [list, cur] = await Promise.all([wallHistory(), wallCurrentFile()]);
+    const items = await Promise.all(list.map(async e => ({
+      id: path.basename(e.file), url: wallUrl(e.file), t: e.t, count: e.paths.length, current: e.file === cur,
+      canEdit: e.paths.length > 0 && (await Promise.all(e.paths.map(p => fs.promises.access(p).then(() => 1, () => 0)))).every(Boolean),
+    })));
+    return { ok: 1, items };
+  } catch (e) { return { ok: 0, error: e.message }; }
+});
+ipcMain.handle('wall:recentSet', async (_, id) => {
+  try {
+    const e = wallEntry(await wallHistory(), id);
+    if (!e) return { ok: 0, error: 'that wallpaper is gone' };
+    await wallApply(e.file);
+    await wallHistory(list => { const x = wallEntry(list, id); if (x) x.t = Date.now(); }); // to the top once it is set
+    dbg({ event: 'wallpaper_set_recent', count: e.paths.length });
+    return { ok: 1 };
+  } catch (err) { return { ok: 0, error: err.message }; }
+});
+// Open it again as a preview, from its own pictures and positions, to change and set anew.
+ipcMain.handle('wall:recentEdit', async (_, id) => {
+  try {
+    const e = wallEntry(await wallHistory(), id);
+    if (!e || !e.paths.length) return { ok: 0, error: 'its pictures aren’t known' };
+    for (const p of e.paths) { try { await fs.promises.access(p); } catch { return { ok: 0, error: 'some of its pictures were moved or deleted' }; } }
+    return wallPreview(e.paths, wallFocus(e.paths, e.focus));
+  } catch (err) { return { ok: 0, error: err.message }; }
+});
+ipcMain.handle('wall:recentRemove', async (_, id) => {
+  try {
+    const list = await wallHistory(), e = wallEntry(list, id);
+    if (!e) return { ok: 1 };
+    if (e.file === await wallCurrentFile()) return { ok: 0, error: 'it’s your wallpaper now; set another one first' };
+    await shell.trashItem(e.file);
+    await wallHistory(l => { const i = l.findIndex(x => x.file === e.file); if (i >= 0) l.splice(i, 1); });
+    return { ok: 1 };
+  } catch (err) { return { ok: 0, error: err.message }; }
+});
 // PREVIEW FIRST: the wallpaper is composed and shown before anything on the desktop changes.
 // One preview at a time; Set renames it into place, Cancel deletes it.
 const WALL_PREV_RE = /^preview-\d+\.jpg$/;
@@ -1238,6 +1312,11 @@ ipcMain.handle('wall:previewSet', async (_, f) => {
     const file = path.join(WALL_DIR, `wall-${Date.now()}.jpg`); // a new name each time: the desktop caches by name
     await fs.promises.rename(pend.file, file);
     await wallApply(file);
+    await wallHistory(l => { // already on disk, so it may have just been picked up as an unnamed one
+      const i = l.findIndex(x => x.file === file); if (i >= 0) l.splice(i, 1);
+      l.push({ file, paths: pend.paths, focus: pend.focus || {}, t: Date.now() });
+    })
+      .catch(e => dbg({ event: 'wallpaper_history_fail', error: e.message })); // it is set either way; listed next time
     dbg({ event: 'wallpaper_set', count: pend.paths.length });
     return { ok: 1, count: pend.paths.length };
   } catch (e) { dbg({ event: 'wallpaper_fail', error: e.message }); return { ok: 0, error: e.message }; }

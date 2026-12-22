@@ -6,6 +6,14 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.18.0 — Recent wallpapers
+
+- [ ] 🖥️ Wallpapers (Explorer toolbar) or 🗂 (Photos viewer): every wallpaper set before is listed, newest use first; the one on the desktop is marked "Now". Wallpapers made before 1.18.0 are listed too.
+- [ ] Click one (or Enter on it): it becomes the wallpaper and moves to the top. Esc or Close shuts the list.
+- [ ] ✎ on one made from pictures that still exist: the preview opens with its pictures and drag positions; Set makes a new entry. ✎ is greyed out when its pictures were moved or deleted, or it is older than 1.18.0.
+- [ ] 🗑: the wallpaper goes to the Trash and leaves the list. The one on the desktop can't be removed ("set another one first").
+- [ ] Nothing is deleted automatically any more (before: only the last 5 were kept).
+
 ## v1.17.0 — Drag pictures into place on the wallpaper
 
 - [ ] Preview of 2+ pictures (or one wide picture): hovering a picture that is cut off outlines it; dragging it moves the picture inside its space and stops at its edges.

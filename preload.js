@@ -98,6 +98,10 @@ contextBridge.exposeInMainWorld('api', {
   wallShuffle: focus => ipcRenderer.invoke('wall:shuffle', focus),
   wallPreviewSet: focus => ipcRenderer.invoke('wall:previewSet', focus),
   wallPreviewCancel: () => ipcRenderer.invoke('wall:previewCancel'),
+  wallRecent: () => ipcRenderer.invoke('wall:recent'),
+  wallRecentSet: id => ipcRenderer.invoke('wall:recentSet', id),
+  wallRecentEdit: id => ipcRenderer.invoke('wall:recentEdit', id),
+  wallRecentRemove: id => ipcRenderer.invoke('wall:recentRemove', id),
   openSource: p => ipcRenderer.invoke('src:open', p),
   onWallPicking: cb => ipcRenderer.on('wall:picking', (_, st) => cb(st)),
 });

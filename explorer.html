@@ -343,6 +343,7 @@ function renderTB(){
     <button class="tb" onclick="renameSel()">✏️</button><button class="tb" onclick="deleteSel()">🗑️</button><div class="sp"></div>
     <button class="tb" onclick="api.openTerminal(ct().path)">🖥️</button>
     <button class="tb" onclick="openPhotosGallery()">🖼️ Photos</button>
+    <button class="tb" onclick="Wall.recent()" title="Recent wallpapers: set one again">🖥️ Wallpapers</button>
     <button class="tb${splitOn?' a':''}" onclick="toggleSplit()" title="Split view (two panes side by side)">⊟⊟ Split</button><div style="flex:1"></div>
     <select onchange="setIconSize(this.value)" title="Icon size">
       <option value="sm"${iconSize==='sm'?' selected':''}>Small</option>

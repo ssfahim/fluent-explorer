@@ -16,6 +16,14 @@
 .wall-cell{position:absolute;overflow:hidden;cursor:grab;touch-action:none}.wall-cell:active{cursor:grabbing}
 .wall-cell:hover{outline:2px solid #0078d4;outline-offset:-2px;z-index:1}
 .wall-cell img{position:absolute;max-width:none;pointer-events:none;user-select:none}
+.wall-rc{width:min(900px,88vw)}.wall-rc h3{margin:0 0 12px;font-size:15px;font-weight:600}
+.wall-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;max-height:60vh;overflow:auto;margin-bottom:14px;padding:2px}
+.wall-card{position:relative;border-radius:8px;overflow:hidden;background:#111;cursor:pointer;outline:2px solid transparent}
+.wall-card:hover,.wall-card:focus-visible{outline-color:#0078d4}.wall-card.now{outline-color:rgba(255,255,255,.5)}
+.wall-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.wall-card .meta{display:flex;align-items:center;gap:6px;padding:6px 8px;font-size:12px;color:rgba(255,255,255,.75)}
+.wall-card .meta span{flex:1}.wall-card .now-tag{position:absolute;top:6px;left:6px;padding:2px 8px;border-radius:10px;background:#0078d4;font-size:11px}
+.wall-q .wall-card .meta button{height:24px;padding:0 8px}
 .wall-q button.go,.wall-bar button.go{background:#0078d4}.wall-q button.go:hover,.wall-bar button.go:hover{background:#1484da}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
@@ -190,7 +198,47 @@
     else if (picking && e.key === 'Enter' && !document.querySelector('#cbar,#dbar') && !(e.target.closest && e.target.closest('button,input,textarea,select,[contenteditable]'))) { e.preventDefault(); e.stopImmediatePropagation(); done(); }
   }, true);
 
-  window.Wall = { set, setMany, startWith, pick, picking: () => !!picking, refreshBar: showBar };
+  // RECENT WALLPAPERS: every wallpaper set before. Click one to set it again; ✎ opens it as a
+  // preview to drag or shuffle; 🗑 moves it to the Trash.
+  async function recent() {
+    const r = await api.wallRecent();
+    if (!r || !r.ok) { note('Couldn’t list them: ' + ((r && r.error) || 'unknown error')); return; }
+    closeQ();
+    const q = el('div', 'wall-q wall-rc'), grid = el('div', 'wall-grid');
+    q.append(el('h3', null, 'Recent wallpapers'));
+    if (!r.items.length) q.append(el('p', null, 'None yet. Every wallpaper you set shows up here.'));
+    for (const it of r.items) {
+      const card = el('div', 'wall-card' + (it.current ? ' now' : '')), img = el('img'), meta = el('div', 'meta');
+      card.tabIndex = 0;
+      img.loading = 'lazy'; img.decoding = 'async'; img.alt = ''; img.src = it.url;
+      card.title = it.current ? 'Your wallpaper now' : 'Click to set it as your wallpaper';
+      if (it.current) card.append(el('div', 'now-tag', 'Now'));
+      const when = it.t ? new Date(it.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+      meta.append(el('span', null, (it.count ? `${it.count} picture${it.count > 1 ? 's' : ''} · ` : '') + when));
+      const ed = btn('✎', '', async ev => { ev.stopPropagation(); closeQ(); note('Making a preview…'); showPreview(await api.wallRecentEdit(it.id)); });
+      ed.title = it.canEdit ? 'Change it: drag or shuffle its pictures' : it.count ? 'Some of its pictures were moved or deleted' : 'Made before Fluent kept its pictures';
+      ed.disabled = !it.canEdit; if (!it.canEdit) ed.style.opacity = '.4';
+      const rm = btn('🗑', '', async ev => {
+        ev.stopPropagation();
+        const x = await api.wallRecentRemove(it.id);
+        if (x && x.ok) recent(); else note('Not removed: ' + ((x && x.error) || 'unknown error'));
+      });
+      rm.title = 'Remove it (moves it to the Trash)';
+      meta.append(ed, rm);
+      card.append(img, meta);
+      card.onclick = async () => {
+        if (it.current) return;
+        closeQ(); await apply(api.wallRecentSet(it.id), 'Wallpaper set');
+      };
+      grid.append(card);
+    }
+    if (r.items.length) q.append(grid);
+    const row = el('div', 'row'); row.append(btn('Close', 'go', closeQ));
+    q.append(row); document.body.appendChild(q);
+    (q.querySelector('.wall-card') || row.lastChild).focus();
+  }
+
+  window.Wall = { set, setMany, startWith, pick, recent, picking: () => !!picking, refreshBar: showBar };
 
   // Go to source: open the page/post a picture was saved from (see main.js, GO TO SOURCE).
   window.openSource = async path => {
