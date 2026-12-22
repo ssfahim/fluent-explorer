@@ -1204,19 +1204,22 @@ ipcMain.handle('wall:recent', async () => {
 });
 ipcMain.handle('wall:recentSet', async (_, id) => {
   try {
-    const e = await wallHistory(list => { const x = wallEntry(list, id); if (x) x.t = Date.now(); return x || null; });
+    const e = wallEntry(await wallHistory(), id);
     if (!e) return { ok: 0, error: 'that wallpaper is gone' };
     await wallApply(e.file);
+    await wallHistory(list => { const x = wallEntry(list, id); if (x) x.t = Date.now(); }); // to the top once it is set
     dbg({ event: 'wallpaper_set_recent', count: e.paths.length });
     return { ok: 1 };
   } catch (err) { return { ok: 0, error: err.message }; }
 });
 // Open it again as a preview, from its own pictures and positions, to change and set anew.
 ipcMain.handle('wall:recentEdit', async (_, id) => {
-  const e = wallEntry(await wallHistory(), id);
-  if (!e || !e.paths.length) return { ok: 0, error: 'its pictures aren’t known' };
-  for (const p of e.paths) { try { await fs.promises.access(p); } catch { return { ok: 0, error: 'some of its pictures were moved or deleted' }; } }
-  return wallPreview(e.paths, wallFocus(e.paths, e.focus));
+  try {
+    const e = wallEntry(await wallHistory(), id);
+    if (!e || !e.paths.length) return { ok: 0, error: 'its pictures aren’t known' };
+    for (const p of e.paths) { try { await fs.promises.access(p); } catch { return { ok: 0, error: 'some of its pictures were moved or deleted' }; } }
+    return wallPreview(e.paths, wallFocus(e.paths, e.focus));
+  } catch (err) { return { ok: 0, error: err.message }; }
 });
 ipcMain.handle('wall:recentRemove', async (_, id) => {
   try {
