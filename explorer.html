@@ -144,8 +144,7 @@ const ICONS={folder:'📁',txt:'📄',pdf:'📕',doc:'📘',docx:'📘',xls:'�
 function ico(e){return e.isDirectory?ICONS.folder:e.isVideo?'🎬':(ICONS[e.ext]||ICONS.default)}
 function fmt(b){if(!b)return'—';if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';if(b<1073741824)return(b/1048576).toFixed(1)+' MB';return(b/1073741824).toFixed(1)+' GB'}
 function ct(){return tabOfPane(focusedPane())}
-function esc(s){return s.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
-function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
+function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;')}
 function fileCategory(e){if(e.isDirectory)return'📁 Folders';if(e.isImage)return'🖼️ Images';if(e.isVideo)return'🎬 Videos';const d=new Set(['txt','pdf','doc','docx','xls','xlsx','csv','md','json','xml','yaml','yml','html','css']);if(d.has(e.ext))return'📄 Documents';return'📎 Other'}
 
 async function init(){
@@ -275,7 +274,7 @@ function renderTabs(){
   for(const t of tabs){
     const n=t.path.split('/').filter(Boolean).pop()||'/';
     const cls='tab'+(t.id===fId?' a':'')+(t.id===oId?' other':'');
-    h+=`<div class="${cls}" onclick="switchTab(${t.id})" title="${t.path}"><span class="tn">${n}</span>${tabs.length>minTabs?`<span class="tc" onclick="event.stopPropagation();closeTab(${t.id})">✕</span>`:''}</div>`;
+    h+=`<div class="${cls}" onclick="switchTab(${t.id})" title="${escAttr(t.path)}"><span class="tn">${escAttr(n)}</span>${tabs.length>minTabs?`<span class="tc" onclick="event.stopPropagation();closeTab(${t.id})">✕</span>`:''}</div>`;
   }
   h+=`<button class="tadd" onclick="addTab(ct().path)">+</button>`;
   b.innerHTML=h;
@@ -516,7 +515,7 @@ async function refreshAllPanes(){
 }
 if(window.api&&window.api.onRefresh) window.api.onRefresh(refreshAllPanes);
 
-function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);let ph=`<span class="ps${!parts.length?' c':''}" onclick="nav('/')">/</span>`;let acc='';for(let i=0;i<parts.length;i++){acc+='/'+parts[i];ph+=`<span class="psep">›</span><span class="ps${i===parts.length-1?' c':''}" onclick="nav('${esc(acc)}')">${parts[i]}</span>`}document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)">🔍</span><input id="searchBox" value="${t.search||''}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div>`}
+function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){acc+='/'+parts[i];ph+=`<span class="psep">›</span><span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)">🔍</span><input id="searchBox" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div>`}
 // Enter = search subfolders now (skip the debounce); Escape = clear the search and return to the folder.
 function searchKey(e){
   e.stopPropagation();
@@ -538,7 +537,7 @@ function editAddress(){
   inp.addEventListener('blur',()=>{ setTimeout(()=>{ if(document.getElementById('addrInput'))renderABar(); }, 120); });
 }
 
-function renderSB(){const t=ct(),sb=document.getElementById('sidebar');const quick=[{n:'Home',i:'🏠',p:qp.home},{n:'Desktop',i:'🖥️',p:qp.desktop},{n:'Documents',i:'📄',p:qp.documents},{n:'Downloads',i:'⬇️',p:qp.downloads},{n:'Music',i:'🎵',p:qp.music},{n:'Pictures',i:'🖼️',p:qp.pictures},{n:'Videos',i:'🎬',p:qp.videos},{n:'Trash',i:'🗑️',p:qp.trash}];let h='<div class="st">Quick Access</div>';for(const q of quick)h+=`<div class="si${t.path===q.p?' a':''}" onclick="nav('${esc(q.p)}')"><span class="ico">${q.i}</span>${q.n}</div>`;h+='<div class="st">Favourites <button onclick="addFav()">+</button></div>';for(let i=0;i<bm.favourites.length;i++){const f=bm.favourites[i],n=f.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===f?' a':''}" onclick="nav('${esc(f)}')"><span class="ico">⭐</span>${n}<span class="rm" onclick="event.stopPropagation();rmFav(${i})">✕</span></div>`}h+='<div class="st">Bookmarks <button onclick="addBm()">+</button></div>';for(let i=0;i<bm.bookmarks.length;i++){const b2=bm.bookmarks[i],n=b2.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===b2?' a':''}" onclick="nav('${esc(b2)}')"><span class="ico">🔖</span>${n}<span class="rm" onclick="event.stopPropagation();rmBmk(${i})">✕</span></div>`}h+='<div class="st">Network <button onclick="showNetDlg()">+</button></div>';for(let i=0;i<netLoc.locations.length;i++){const nl=netLoc.locations[i];h+=`<div class="si" onclick="mountNet(${i})"><span class="ico">🌐</span>${nl.name||nl.host}<span class="rm" onclick="event.stopPropagation();rmNet(${i})">✕</span></div>`}h+='<div class="st" style="margin-top:8px">System</div>';h+=`<div class="si" onclick="nav('/')"><span class="ico">💻</span>Root (/)</div>`;sb.innerHTML=h}
+function renderSB(){const t=ct(),sb=document.getElementById('sidebar');const quick=[{n:'Home',i:'🏠',p:qp.home},{n:'Desktop',i:'🖥️',p:qp.desktop},{n:'Documents',i:'📄',p:qp.documents},{n:'Downloads',i:'⬇️',p:qp.downloads},{n:'Music',i:'🎵',p:qp.music},{n:'Pictures',i:'🖼️',p:qp.pictures},{n:'Videos',i:'🎬',p:qp.videos},{n:'Trash',i:'🗑️',p:qp.trash}];let h='<div class="st">Quick Access</div>';for(const q of quick)h+=`<div class="si${t.path===q.p?' a':''}" data-path="${escAttr(q.p)}"><span class="ico">${q.i}</span>${q.n}</div>`;h+='<div class="st">Favourites <button onclick="addFav()">+</button></div>';for(let i=0;i<bm.favourites.length;i++){const f=bm.favourites[i],n=f.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===f?' a':''}" data-path="${escAttr(f)}"><span class="ico">⭐</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmFav(${i})">✕</span></div>`}h+='<div class="st">Bookmarks <button onclick="addBm()">+</button></div>';for(let i=0;i<bm.bookmarks.length;i++){const b2=bm.bookmarks[i],n=b2.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===b2?' a':''}" data-path="${escAttr(b2)}"><span class="ico">🔖</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmBmk(${i})">✕</span></div>`}h+='<div class="st">Network <button onclick="showNetDlg()">+</button></div>';for(let i=0;i<netLoc.locations.length;i++){const nl=netLoc.locations[i];h+=`<div class="si" onclick="mountNet(${i})"><span class="ico">🌐</span>${escAttr(nl.name||nl.host)}<span class="rm" onclick="event.stopPropagation();rmNet(${i})">✕</span></div>`}h+='<div class="st" style="margin-top:8px">System</div>';h+=`<div class="si" data-path="/"><span class="ico">💻</span>Root (/)</div>`;sb.innerHTML=h}
 
 // ═══ BUILD CONTENT — builds DOM once, then thumbs load into existing elements ═══
 function buildContent(pane){
@@ -554,7 +553,7 @@ function buildContent(pane){
 
   let html='';
   for(const[gn,items]of Object.entries(groups)){
-    if(gn)html+=`<div class="group-hdr">${gn}</div>`;
+    if(gn)html+=`<div class="group-hdr">${escAttr(gn)}</div>`;
     if(t.vm==='list'){
       const ar=col=>t.sortBy===col?(t.sortAsc?'▲':'▼'):'';
       html+=`<div class="lh"><span class="${t.sortBy==='name'?'sorted':''}" onclick="setSortCol('name')">Name ${ar('name')}</span><span class="${t.sortBy==='size'?'sorted':''}" onclick="setSortCol('size')">Size ${ar('size')}</span><span class="${t.sortBy==='type'?'sorted':''}" onclick="setSortCol('type')">Type ${ar('type')}</span><span class="${t.sortBy==='modified'?'sorted':''}" onclick="setSortCol('modified')">Modified ${ar('modified')}</span></div>`;
@@ -563,27 +562,25 @@ function buildContent(pane){
     if(isGrid)html+='<div class="gv">';
     if(isTile)html+='<div class="tv">';
     for(const e of items){
-      const p=esc(e.path),sel=t.sel.has(e.name)?'sel':'';
-      // data-path / data-isdir drive the mouse-emulated internal drag (see drag section).
+      const sel=t.sel.has(e.name)?'sel':'';
+      // data-path / data-isdir drive the mouse-emulated internal drag and the delegated
+      // click / dblclick / contextmenu / drop listeners in wirePane (no paths in inline handlers).
       // In search results, show the containing subfolder on hover (and in the Modified column).
       const isResult=e.searchLoc!=null&&e.searchLoc!=='';
       const data=`data-name="${escAttr(e.name)}" data-path="${escAttr(e.path)}" data-isdir="${e.isDirectory?1:0}"${isResult?` title="${escAttr(e.searchLoc+' › '+e.name)}"`:''}`;
-      // External drops (from Nemo/desktop) onto a folder tile still use HTML5 DnD.
-      const dropAttr=e.isDirectory?`ondragover="dov(event)" ondragleave="dlv(event)" ondrop="drp(event,'${p}')"`:''
-      const click=`onclick="event.stopPropagation();sel(event,'${esc(e.name)}')" ondblclick="openItem('${p}',${e.isDirectory},${e.isImage})" oncontextmenu="showCtx(event,'${p}',${e.isDirectory},${e.isImage},${e.isVideo||false})"`;
       const hasThumb=e.isImage||e.isVideo;
       const cachedUrl=hasThumb?thumbCache[e.path]:null;
       // NOTE: no loading="lazy" — we lazy-load via IntersectionObserver already, and lazy + the
       // localthumb:// protocol + content-visibility caused the browser to never fetch the thumb.
-      const imgTag=hasThumb?`<img data-fpath="${escAttr(e.path)}" decoding="async" src="${cachedUrl||''}">`:`<span class="fi">${ico(e)}</span>`;
+      const imgTag=hasThumb?`<img data-fpath="${escAttr(e.path)}" decoding="async" src="${escAttr(cachedUrl||'')}">`:`<span class="fi">${ico(e)}</span>`;
 
       if(isGrid){
-        html+=`<div class="gi ${sel}" ${data} ${click} ${dropAttr}><div class="th">${imgTag}${e.isVideo?'<span class="vbadge">▶</span>':''}</div><div class="fn">${e.name}</div></div>`;
+        html+=`<div class="gi ${sel}" ${data}><div class="th">${imgTag}${e.isVideo?'<span class="vbadge">▶</span>':''}</div><div class="fn">${escAttr(e.name)}</div></div>`;
       } else if(isTile){
-        html+=`<div class="ti ${sel}" ${data} ${click} ${dropAttr}><div class="th">${imgTag}</div><div class="tinfo"><div class="tname">${e.name}</div><div class="tmeta">${e.isDirectory?'Folder':fmt(e.size)}</div><div class="tdate">${e.modified}</div></div></div>`;
+        html+=`<div class="ti ${sel}" ${data}><div class="th">${imgTag}</div><div class="tinfo"><div class="tname">${escAttr(e.name)}</div><div class="tmeta">${e.isDirectory?'Folder':fmt(e.size)}</div><div class="tdate">${escAttr(e.modified)}</div></div></div>`;
       } else {
         const tp=e.isDirectory?'Folder':e.isVideo?'Video':e.ext?(e.ext.toUpperCase()+' File'):'File';
-        html+=`<div class="li ${sel}" ${data} ${click} ${dropAttr}><div class="ln">${imgTag}<span>${e.name}</span></div><span class="lm">${e.isDirectory?'':fmt(e.size)}</span><span class="lm">${tp}</span><span class="lm">${isResult?('📁 '+e.searchLoc):e.modified}</span></div>`;
+        html+=`<div class="li ${sel}" ${data}><div class="ln">${imgTag}<span>${escAttr(e.name)}</span></div><span class="lm">${e.isDirectory?'':fmt(e.size)}</span><span class="lm">${escAttr(tp)}</span><span class="lm">${escAttr(isResult?('📁 '+e.searchLoc):e.modified)}</span></div>`;
       }
     }
     if(isGrid)html+='</div>';
@@ -869,14 +866,13 @@ async function mountNet(i){
 // Resolve a dropped File to an absolute path (E28: File.path; future-proofed via preload).
 function droppedPath(f){ try{ return api.pathForFile(f); }catch{ return f&&f.path; } }
 
-// EXTERNAL drops (from Nemo, desktop, other apps) onto a folder tile — real HTML5 drag events.
-function dov(ev){ev.preventDefault();ev.dataTransfer.dropEffect='copy';ev.currentTarget.classList.add('dov')}
-function dlv(ev){ev.currentTarget.classList.remove('dov')}
-async function drp(ev,dest){ev.preventDefault();ev.stopPropagation();ev.currentTarget.classList.remove('dov');const pane=paneOfEl(ev.currentTarget);const files=ev.dataTransfer.files;if(files&&files.length){for(const f of files){const fp=droppedPath(f);if(fp)await api.smartCopy(fp,dest)}if(pane)await loadDirInto(pane);}}
 // GLOBAL GUARD: dropping a file on the toolbar/sidebar/titlebar would navigate to file:// and blank
 // the window. Block the default everywhere; real drop targets are wired per-pane in wirePane().
 window.addEventListener('dragover',e=>e.preventDefault());
 window.addEventListener('drop',e=>e.preventDefault());
+
+// Breadcrumbs and sidebar places navigate by data-path (no paths in inline handlers).
+for(const id of ['abar','sidebar'])document.getElementById(id).addEventListener('click',e=>{const s=e.target.closest('[data-path]');if(s)nav(s.dataset.path)});
 
 // ── Focus follows mouse into a pane (capture phase → runs before tile onclick/ondblclick) ──
 document.getElementById('panes').addEventListener('mousedown',e=>{
@@ -894,8 +890,16 @@ function clearDropHi(){document.querySelectorAll('.gi.dov,.li.dov,.ti.dov').forE
 // Per-pane wiring: external drop, drag/rubber-band start, click (clear selection / swallow post-drag).
 function wirePane(pane){
   const el=pane.el;
-  el.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'});
-  el.addEventListener('drop',async e=>{e.preventDefault();const t=tabOfPane(pane);const files=e.dataTransfer.files;if(files&&files.length&&t){for(const f of files){const fp=droppedPath(f);if(fp)await api.smartCopy(fp,t.path)}await loadDirInto(pane);}});
+  // External drops (from Nemo/desktop): onto a folder tile → into that folder, else into this pane's folder.
+  const dropTile=e=>e.target.closest('.gi[data-isdir="1"],.li[data-isdir="1"],.ti[data-isdir="1"]');
+  el.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';dropTile(e)?.classList.add('dov')});
+  el.addEventListener('dragleave',e=>{dropTile(e)?.classList.remove('dov')});
+  el.addEventListener('drop',async e=>{e.preventDefault();const tile=dropTile(e);tile?.classList.remove('dov');const dest=tile?tile.dataset.path:tabOfPane(pane)?.path;const files=e.dataTransfer.files;if(files&&files.length&&dest){for(const f of files){const fp=droppedPath(f);if(fp)await api.smartCopy(fp,dest)}await loadDirInto(pane);}});
+  // Tile click / double-click / right-click, delegated: the entry is looked up by its data-path.
+  const entryOf=e=>{const tile=e.target.closest('.gi,.li,.ti'),t=tabOfPane(pane);return tile&&t?t.filtered.find(x=>x.path===tile.dataset.path):null};
+  el.addEventListener('click',e=>{const it=entryOf(e);if(it){e.stopPropagation();sel(e,it.name)}});
+  el.addEventListener('dblclick',e=>{const it=entryOf(e);if(it)openItem(it.path,it.isDirectory,it.isImage)});
+  el.addEventListener('contextmenu',e=>{const it=entryOf(e);if(it)showCtx(e,it.path,it.isDirectory,it.isImage,it.isVideo||false)});
   el.addEventListener('mousedown',e=>{
     if(e.button!==0)return;
     const tile=e.target.closest('.gi,.li,.ti');
@@ -973,27 +977,39 @@ window.addEventListener('mouseout',e=>{
 });
 
 // ═══ CONTEXT MENU ═══
-let ctxPath=''; // the item the open menu is for
-function showCtx(ev,path,isDir,isImage,isVideo){ev.preventDefault();ev.stopPropagation();ctxPath=path;const m=document.getElementById('ctx');let h='';
-h+=`<button class="ci" onclick="openItem('${esc(path)}',${isDir},${isImage});hideCtx()">📂 Open</button>`;
-if(isDir)h+=`<button class="ci" onclick="addTab('${esc(path)}');hideCtx()">📑 Open in New Tab</button>`;
-if(isImage)h+=`<button class="ci" onclick="openItem('${esc(path)}',false,true);hideCtx()">🖼️ View in Photos</button>`;
-if(isImage)h+=`<button class="ci" onclick="hideCtx();Wall.set(ctxPath)">🖥️ Set as wallpaper</button>`; // path kept out of the markup
-h+=`<button class="ci" onclick="api.openTerminal('${esc(isDir?path:ct().path)}');hideCtx()">🖥️ Terminal Here</button>`;
-h+='<div class="csp"></div>';
-h+=`<button class="ci" onclick="api.clipSet({paths:['${esc(path)}'],action:'cut'});hideCtx()">✂️ Cut</button>`;
-h+=`<button class="ci" onclick="api.clipSet({paths:['${esc(path)}'],action:'copy'});hideCtx()">📋 Copy</button>`;
-h+='<div class="csp"></div>';
-h+=`<button class="ci" onclick="renCtx('${esc(path)}')">✏️ Rename</button>`;
-h+=`<button class="ci" onclick="delCtx('${esc(path)}')">🗑️ Trash</button>`;
-h+=`<button class="ci" onclick="permDelCtx('${esc(path)}')">⚠️ Delete Permanently</button>`;
-h+='<div class="csp"></div>';
-h+=`<button class="ci" onclick="selAbove();hideCtx()">⬆️ Select all above</button>`;
-h+=`<button class="ci" onclick="selBelow();hideCtx()">⬇️ Select all below</button>`;
-if(isDir){h+='<div class="csp"></div>';h+=`<button class="ci" onclick="addFavP('${esc(path)}')">⭐ Favourite</button>`;h+=`<button class="ci" onclick="addBmP('${esc(path)}')">🔖 Bookmark</button>`}
-h+='<div class="csp"></div>';h+=`<button class="ci" onclick="showProps('${esc(path)}')">ℹ️ Properties</button>`;
-h+=`<button class="ci" onclick="showOpenWith('${esc(path)}')">🔧 Open With...</button>`;
-m.innerHTML=h;m.style.left=Math.min(ev.clientX,innerWidth-220)+'px';m.style.top=Math.min(ev.clientY,innerHeight-300)+'px';m.style.display='block'}
+// Fills the menu from [label, fn] items ('-' = separator, falsy = skipped). Built with DOM APIs:
+// paths only ever live in these closures, never in markup.
+function fillCtx(items){const m=document.getElementById('ctx');m.replaceChildren();
+  for(const it of items){if(!it)continue;
+    if(it==='-'){const d=document.createElement('div');d.className='csp';m.appendChild(d);continue}
+    const b=document.createElement('button');b.className='ci';b.textContent=it[0];b.onclick=it[1];m.appendChild(b)}
+  m.style.display='block';return m}
+function showCtx(ev,path,isDir,isImage,isVideo){ev.preventDefault();ev.stopPropagation();
+const termDir=isDir?path:ct().path;
+const m=fillCtx([
+  ['📂 Open',()=>{openItem(path,isDir,isImage);hideCtx()}],
+  isDir&&['📑 Open in New Tab',()=>{addTab(path);hideCtx()}],
+  isImage&&['🖼️ View in Photos',()=>{openItem(path,false,true);hideCtx()}],
+  isImage&&['🖥️ Set as wallpaper',()=>{hideCtx();Wall.set(path)}],
+  ['🖥️ Terminal Here',()=>{api.openTerminal(termDir);hideCtx()}],
+  '-',
+  ['✂️ Cut',()=>{api.clipSet({paths:[path],action:'cut'});hideCtx()}],
+  ['📋 Copy',()=>{api.clipSet({paths:[path],action:'copy'});hideCtx()}],
+  '-',
+  ['✏️ Rename',()=>renCtx(path)],
+  ['🗑️ Trash',()=>delCtx(path)],
+  ['⚠️ Delete Permanently',()=>permDelCtx(path)],
+  '-',
+  ['⬆️ Select all above',()=>{selAbove();hideCtx()}],
+  ['⬇️ Select all below',()=>{selBelow();hideCtx()}],
+  isDir&&'-',
+  isDir&&['⭐ Favourite',()=>addFavP(path)],
+  isDir&&['🔖 Bookmark',()=>addBmP(path)],
+  '-',
+  ['ℹ️ Properties',()=>showProps(path)],
+  ['🔧 Open With...',()=>showOpenWith(path)],
+]);
+m.style.left=Math.min(ev.clientX,innerWidth-220)+'px';m.style.top=Math.min(ev.clientY,innerHeight-300)+'px'}
 function hideCtx(){document.getElementById('ctx').style.display='none'}
 // Use mousedown instead of click — click fires after contextmenu and hides the menu immediately
 document.addEventListener('mousedown',e=>{if(e.button===0&&!e.target.closest('.ctx'))hideCtx()});
@@ -1006,10 +1022,8 @@ async function addBmP(p){if(!bm.bookmarks.includes(p)){bm.bookmarks.push(p);awai
 async function showOpenWith(p){
   hideCtx();const apps=await api.getAppsForFile(p);
   if(!apps.length){alert('No applications found for this file type');return}
-  const m=document.getElementById('ctx');let h='<div style="padding:6px 16px;font-size:11px;color:var(--t3);font-weight:600">OPEN WITH</div>';
-  for(const app of apps){h+=`<button class="ci" onclick="api.openWith('${esc(p)}','${esc(app.desktop)}');hideCtx()">${app.isDefault?'⭐ ':''} ${app.name}</button>`}
-  h+='<div class="csp"></div><button class="ci" onclick="api.openFile(\''+esc(p)+'\');hideCtx()">🚀 System Default</button>';
-  m.innerHTML=h;m.style.display='block'}
+  const m=fillCtx([...apps.map(app=>[(app.isDefault?'⭐ ':'')+app.name,()=>{api.openWith(p,app.desktop);hideCtx()}]),'-',['🚀 System Default',()=>{api.openFile(p);hideCtx()}]]);
+  m.insertAdjacentHTML('afterbegin','<div style="padding:6px 16px;font-size:11px;color:var(--t3);font-weight:600">OPEN WITH</div>')}
 
 // ═══ KEYBOARD ═══
 let fxIsFS=false;
@@ -1068,7 +1082,7 @@ function typeAhead(ch){
 
 function showDebugLog(){
   const last50=debugLines.slice(-50).map(d=>JSON.stringify(d)).join('\n');
-  document.getElementById('modals').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)clsMod()"><div class="modal" style="width:600px;max-height:80vh;overflow:auto"><h3>🐛 Thumbnail Debug Log (last 50)</h3><pre style="font-size:11px;color:var(--t2);white-space:pre-wrap;max-height:50vh;overflow:auto;background:var(--hv);padding:8px;border-radius:4px">${last50||'No events logged yet'}</pre><div class="mbtns"><button class="mbtn s" onclick="clearThumbCache()">🗑️ Clear Thumb Cache</button><button class="mbtn s" onclick="clsMod()">Close</button></div></div></div>`;
+  document.getElementById('modals').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)clsMod()"><div class="modal" style="width:600px;max-height:80vh;overflow:auto"><h3>🐛 Thumbnail Debug Log (last 50)</h3><pre style="font-size:11px;color:var(--t2);white-space:pre-wrap;max-height:50vh;overflow:auto;background:var(--hv);padding:8px;border-radius:4px">${escAttr(last50||'No events logged yet')}</pre><div class="mbtns"><button class="mbtn s" onclick="clearThumbCache()">🗑️ Clear Thumb Cache</button><button class="mbtn s" onclick="clsMod()">Close</button></div></div></div>`;
 }
 
 async function clearThumbCache(){

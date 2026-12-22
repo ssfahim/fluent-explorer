@@ -1513,20 +1513,20 @@ ipcMain.handle('fs:smartRename', async (event, oldPath, newName) => {
 ipcMain.handle('fs:getAppsForFile', async (_, filePath) => {
   const ext = path.extname(filePath).toLowerCase();
   const mimeResult = await new Promise(resolve => {
-    exec(`xdg-mime query filetype "${filePath}"`, { timeout: 3000 }, (e, out) => {
+    execFile('xdg-mime', ['query', 'filetype', filePath], { timeout: 3000 }, (e, out) => {
       resolve(e ? '' : out.trim());
     });
   });
   if (!mimeResult) return [];
   // Get default app
   const defaultApp = await new Promise(resolve => {
-    exec(`xdg-mime query default "${mimeResult}"`, { timeout: 3000 }, (e, out) => {
+    execFile('xdg-mime', ['query', 'default', mimeResult], { timeout: 3000 }, (e, out) => {
       resolve(e ? '' : out.trim());
     });
   });
   // Get all apps that can handle this mime type
   const apps = await new Promise(resolve => {
-    exec(`gio mime "${mimeResult}" 2>/dev/null`, { timeout: 3000 }, (e, out) => {
+    execFile('gio', ['mime', mimeResult], { timeout: 3000 }, (e, out) => {
       if (e) return resolve([]);
       const matches = [];
       for (const line of out.split('\n')) {
@@ -1570,8 +1570,9 @@ ipcMain.handle('fs:getAppsForFile', async (_, filePath) => {
 
 ipcMain.handle('fs:openWith', async (_, filePath, desktopFile) => {
   return new Promise(resolve => {
-    exec(`gtk-launch "${desktopFile}" "${filePath}"`, { timeout: 5000 }, (e) => {
-      if (e) exec(`xdg-open "${filePath}"`, { timeout: 5000 });
+    // execFile, not a shell: a file name with " or $(...) must stay one argument.
+    execFile('gtk-launch', [desktopFile, filePath], { timeout: 5000 }, (e) => {
+      if (e) execFile('xdg-open', [filePath], { timeout: 5000 });
       resolve({ ok: 1 });
     });
   });
