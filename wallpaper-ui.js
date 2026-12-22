@@ -11,6 +11,7 @@
 .wall-note{bottom:28px;padding:9px 16px;pointer-events:none}
 .wall-q button,.wall-bar button{height:30px;padding:0 14px;border-radius:6px;border:0;color:#fff;background:rgba(255,255,255,.1);cursor:pointer;font:inherit}
 .wall-q button:hover,.wall-bar button:hover{background:rgba(255,255,255,.18)}
+.wall-pv{max-width:88vw}.wall-pv img{display:block;max-width:82vw;max-height:62vh;margin:0 auto 12px;border-radius:6px;box-shadow:0 2px 12px rgba(0,0,0,.5)}
 .wall-q button.go,.wall-bar button.go{background:#0078d4}.wall-q button.go:hover,.wall-bar button.go:hover{background:#1484da}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
@@ -39,7 +40,7 @@
     const row = el('div', 'row');
     row.append(
       btn('Cancel', '', closeQ),
-      btn('Use it alone', '', () => { closeQ(); apply(api.wallSet(path), 'Wallpaper set'); }),
+      btn('Use it alone', '', () => { closeQ(); preview([path]); }),
       btn('Pick more to go beside it', 'go', async () => { closeQ(); const r = await api.wallPickStart(path); if (!r || !r.ok) note('Couldn’t start: ' + ((r && r.error) || 'unknown error')); })
     );
     q.appendChild(row); document.body.appendChild(q);
@@ -50,7 +51,7 @@
     if (!path) return;
     const i = await api.wallInspect(path);
     if (!i || !i.ok) { note('Can’t use this picture: ' + ((i && i.error) || 'unreadable')); return; }
-    if (i.fills) { apply(api.wallSet(path), 'Wallpaper set'); return; }
+    if (i.fills) { preview([path]); return; }
     ask(path, i.w === i.h || Math.abs(i.w - i.h) / Math.max(i.w, i.h) < 0.05 ? 'square' : i.w > i.h ? 'not wide enough' : 'portrait');
   }
 
@@ -74,7 +75,47 @@
     if (!r || !r.ok) note('Not added: ' + ((r && r.error) || 'unknown error'));
     return true; // the click was a pick either way; never also select or open it
   }
-  function done() { if (picking && picking.count >= 2) apply(api.wallPickDone(), 'Wallpaper set: ' + picking.count + ' pictures'); }
+  async function done() {
+    if (!picking || picking.count < 2) return;
+    const r = await api.wallPickDone();
+    if (r && r.ok) preview(r.paths); else note('Couldn’t finish: ' + ((r && r.error) || 'unknown error'));
+  }
+  // SEE IT FIRST: the finished wallpaper, then Set (Enter), Shuffle (S, 2+ pictures) or Cancel (Esc).
+  async function preview(paths) {
+    note('Making a preview…');
+    showPreview(await api.wallPreview(paths));
+  }
+  function showPreview(r) {
+    closeQ();
+    document.querySelectorAll('.wall-note').forEach(n => n.remove());
+    if (!r || !r.ok) { api.wallPreviewCancel(); note('Couldn’t make the wallpaper: ' + ((r && r.error) || 'unknown error')); return; }
+    const q = el('div', 'wall-q wall-pv'), img = el('img');
+    img.src = r.url; img.alt = 'Wallpaper preview';
+    q.append(img, el('p', null, r.count > 1 ? `Your wallpaper with ${r.count} pictures. Shuffle to try another order.` : 'Your wallpaper.'));
+    const row = el('div', 'row');
+    row.append(btn('Cancel', '', cancelPreview));
+    if (r.count > 1) row.append(btn('Shuffle', '', shuffle));
+    row.append(btn('Set wallpaper', 'go', setPreview));
+    q.appendChild(row); document.body.appendChild(q);
+    row.lastChild.focus();
+  }
+  // One shuffle at a time: Set and S wait for it; a Cancel during it is honoured when it ends.
+  let pvBusy = false, pvCancelled = false;
+  async function shuffle() {
+    const q = document.querySelector('.wall-pv'); if (!q || pvBusy) return;
+    pvBusy = true; pvCancelled = false;
+    q.querySelectorAll('button').forEach(b => { if (b.textContent !== 'Cancel') b.disabled = true; });
+    try {
+      const r = await api.wallShuffle();
+      if (pvCancelled) api.wallPreviewCancel(); else showPreview(r);
+    } finally { pvBusy = false; }
+  }
+  function cancelPreview() { closeQ(); if (pvBusy) pvCancelled = true; else api.wallPreviewCancel(); }
+  function setPreview() {
+    if (pvBusy) return;
+    closeQ();
+    apply(api.wallPreviewSet(), 'Wallpaper set');
+  }
   // Start a shared wallpaper with this picture, whatever its shape.
   async function startWith(path) {
     if (!path) return;
@@ -86,7 +127,7 @@
     const list = [...new Set(paths || [])];
     if (list.length < 2) return set(list[0]);
     if (list.length > 6) { note('Pick up to 6 pictures for one wallpaper'); return; }
-    apply(api.wallSetMany(list), 'Wallpaper set: ' + list.length + ' pictures');
+    preview(list);
   }
 
   api.onWallPicking(s => { picking = s; showBar(); });
@@ -98,7 +139,8 @@
     if (q) {
       if (e.key === 'Tab') return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (e.key === 'Escape') closeQ();
+      if (e.key === 'Escape') { if (q.classList.contains('wall-pv')) cancelPreview(); else closeQ(); }
+      else if ((e.key === 's' || e.key === 'S') && q.classList.contains('wall-pv') && !e.ctrlKey && !e.metaKey) shuffle();
       else if (e.key === 'Enter') { const f = q.contains(document.activeElement) ? document.activeElement : q.querySelector('.go'); f && f.click(); }
     } else if (picking && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); api.wallPickCancel(); }
     // A focused button or text field keeps its own Enter.

@@ -1157,13 +1157,36 @@ async function wallApply(file) {
     for (const n of ours.slice(0, Math.max(0, ours.length - WALL_KEEP))) if (path.join(WALL_DIR, n) !== file) await fs.promises.unlink(path.join(WALL_DIR, n));
   } catch {}
 }
-async function wallSet(paths) {
+// PREVIEW FIRST: the wallpaper is composed and shown before anything on the desktop changes.
+// One preview at a time; Set renames it into place, Cancel deletes it.
+const WALL_PREV_RE = /^preview-\d+\.jpg$/;
+let wallPending = null;         // { file, paths } of the preview on screen
+async function wallDropPreviews(keep) {
   try {
-    const file = await wallCompose(paths.map(wallPath));
-    await wallApply(file);
-    dbg({ event: 'wallpaper_set', count: paths.length });
-    return { ok: 1 };
-  } catch (e) { dbg({ event: 'wallpaper_fail', error: e.message }); return { ok: 0, error: e.message }; }
+    for (const n of await fs.promises.readdir(WALL_DIR)) {
+      const f = path.join(WALL_DIR, n);
+      if (WALL_PREV_RE.test(n) && f !== keep) await fs.promises.unlink(f);
+    }
+  } catch {}
+}
+async function wallPreview(paths) {
+  try {
+    await fs.promises.mkdir(WALL_DIR, { recursive: true });
+    const file = path.join(WALL_DIR, `preview-${Date.now()}.jpg`);
+    await wallRun({ op: 'compose', paths, ...wallScreen(), out: file });
+    await wallDropPreviews(file);
+    wallPending = { file, paths };
+    return { ok: 1, url: 'localthumb://' + file, count: paths.length };
+  } catch (e) { dbg({ event: 'wallpaper_preview_fail', error: e.message }); return { ok: 0, error: e.message }; }
+}
+// A different order of the same pictures (never the order already on screen).
+function wallShuffled(list) {
+  if (list.length < 2) return list.slice();
+  for (;;) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    if (a.some((p, i) => p !== list[i])) return a;
+  }
 }
 function wallState() {
   return wallPicks.length ? { count: wallPicks.length, max: WALL_MAX, name: path.basename(wallPicks[wallPicks.length - 1]) } : null;
@@ -1176,7 +1199,26 @@ ipcMain.handle('wall:inspect', async (_, p) => {
   try { const { w, h } = await wallDims(wallPath(p)); return { ok: 1, w, h, fills: w / h >= WW.FILLS }; }
   catch (e) { return { ok: 0, error: e.message }; }
 });
-ipcMain.handle('wall:set', (_, p) => { try { return wallSet([wallPath(p)]); } catch (e) { return { ok: 0, error: e.message }; } });
+ipcMain.handle('wall:preview', (_, list) => {
+  try {
+    const fps = [...new Set((Array.isArray(list) ? list : [list]).map(wallPath))];
+    if (!fps.length || fps.length > WALL_MAX) return { ok: 0, error: `pick 1 to ${WALL_MAX} pictures` };
+    return wallPreview(fps);
+  } catch (e) { return { ok: 0, error: e.message }; }
+});
+ipcMain.handle('wall:shuffle', () => wallPending ? wallPreview(wallShuffled(wallPending.paths)) : { ok: 0, error: 'no preview' });
+ipcMain.handle('wall:previewSet', async () => {
+  const pend = wallPending; wallPending = null;
+  if (!pend) return { ok: 0, error: 'no preview' };
+  try {
+    const file = path.join(WALL_DIR, `wall-${Date.now()}.jpg`); // a new name each time: the desktop caches by name
+    await fs.promises.rename(pend.file, file);
+    await wallApply(file);
+    dbg({ event: 'wallpaper_set', count: pend.paths.length });
+    return { ok: 1, count: pend.paths.length };
+  } catch (e) { dbg({ event: 'wallpaper_fail', error: e.message }); return { ok: 0, error: e.message }; }
+});
+ipcMain.handle('wall:previewCancel', async () => { wallPending = null; await wallDropPreviews(null); return { ok: 1 }; });
 ipcMain.handle('wall:pickStart', (_, p) => { try { wallPicks = [wallPath(p)]; wallBroadcast(); return { ok: 1 }; } catch (e) { return { ok: 0, error: e.message }; } });
 ipcMain.handle('wall:pickCancel', () => { wallPicks = []; wallBroadcast(); return { ok: 1 }; });
 ipcMain.handle('wall:pickState', () => wallState());
@@ -1192,15 +1234,7 @@ ipcMain.handle('wall:pickUndo', () => { wallPicks.pop(); wallBroadcast(); return
 ipcMain.handle('wall:pickDone', async () => {
   if (wallPicks.length < 2) return { ok: 0, error: 'pick at least one more picture' };
   const picks = wallPicks; wallPicks = []; wallBroadcast();
-  return wallSet(picks);
-});
-// Several pictures at once (Explorer's selection), in the order given.
-ipcMain.handle('wall:setMany', (_, list) => {
-  try {
-    const fps = [...new Set((Array.isArray(list) ? list : []).map(wallPath))];
-    if (fps.length < 2 || fps.length > WALL_MAX) return { ok: 0, error: `pick 2 to ${WALL_MAX} pictures` };
-    return wallSet(fps);
-  } catch (e) { return { ok: 0, error: e.message }; }
+  return { ok: 1, paths: picks }; // the window shows the preview next
 });
 
 // ══════════════ GO TO SOURCE ══════════════
