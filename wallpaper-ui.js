@@ -11,7 +11,11 @@
 .wall-note{bottom:28px;padding:9px 16px;pointer-events:none}
 .wall-q button,.wall-bar button{height:30px;padding:0 14px;border-radius:6px;border:0;color:#fff;background:rgba(255,255,255,.1);cursor:pointer;font:inherit}
 .wall-q button:hover,.wall-bar button:hover{background:rgba(255,255,255,.18)}
-.wall-pv{max-width:88vw}.wall-pv img{display:block;max-width:82vw;max-height:62vh;margin:0 auto 12px;border-radius:6px;box-shadow:0 2px 12px rgba(0,0,0,.5)}
+.wall-pv{max-width:88vw}.wall-stage{position:relative;width:fit-content;margin:0 auto 12px;border-radius:6px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.5)}
+.wall-stage>img{display:block;max-width:82vw;max-height:62vh}
+.wall-cell{position:absolute;overflow:hidden;cursor:grab;touch-action:none}.wall-cell:active{cursor:grabbing}
+.wall-cell:hover{outline:2px solid #0078d4;outline-offset:-2px;z-index:1}
+.wall-cell img{position:absolute;max-width:none;pointer-events:none;user-select:none}
 .wall-q button.go,.wall-bar button.go{background:#0078d4}.wall-q button.go:hover,.wall-bar button.go:hover{background:#1484da}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
@@ -91,13 +95,52 @@
     if (!r || !r.ok) { api.wallPreviewCancel(); note('Couldn’t make the wallpaper: ' + ((r && r.error) || 'unknown error')); return; }
     const q = el('div', 'wall-q wall-pv'), img = el('img');
     img.src = r.url; img.alt = 'Wallpaper preview';
-    q.append(img, el('p', null, r.count > 1 ? `Your wallpaper with ${r.count} pictures. Shuffle to try another order.` : 'Your wallpaper.'));
+    moved = {};
+    const wrap = el('div', 'wall-stage'); wrap.appendChild(img);
+    const n = cells(wrap, r);
+    q.append(wrap, el('p', null, (r.count > 1 ? `Your wallpaper with ${r.count} pictures. Shuffle to try another order.` : 'Your wallpaper.')
+      + (n ? ` Drag ${r.count > 1 ? 'a picture' : 'it'} to choose which part shows.` : '')));
     const row = el('div', 'row');
     row.append(btn('Cancel', '', cancelPreview));
     if (r.count > 1) row.append(btn('Shuffle', '', shuffle));
     row.append(btn('Set wallpaper', 'go', setPreview));
     q.appendChild(row); document.body.appendChild(q);
     row.lastChild.focus();
+  }
+  // DRAG TO PLACE: each picture that is cut off gets a layer over its space in the preview,
+  // showing the same picture at the same place. Dragging moves the picture inside its space;
+  // where it ends up goes to Set and Shuffle as { path: { fx, fy } } (share of the cut-off part
+  // that is left/above). Sizes are in % of the preview, so it works at any preview size.
+  let moved = {};
+  function cells(wrap, r) {
+    let n = 0;
+    for (const c of r.cells || []) {
+      const sx = c.sw - c.w, sy = c.sh - c.h;
+      if (sx < 2 && sy < 2) continue; // nothing cut off: nothing to move
+      const cell = el('div', 'wall-cell'), pic = el('img');
+      Object.assign(cell.style, { left: c.x / r.W * 100 + '%', top: c.y / r.H * 100 + '%', width: c.w / r.W * 100 + '%', height: c.h / r.H * 100 + '%' });
+      Object.assign(pic.style, { width: c.sw / c.w * 100 + '%', height: c.sh / c.h * 100 + '%' });
+      let L = c.left, T = c.top;
+      const put = () => { pic.style.left = -L / c.w * 100 + '%'; pic.style.top = -T / c.h * 100 + '%'; };
+      put();
+      pic.alt = ''; pic.draggable = false;
+      pic.onerror = () => cell.remove(); // can't show it here: the preview below stays, unmovable
+      pic.src = c.url; cell.appendChild(pic);
+      cell.title = 'Drag to choose which part of this picture shows';
+      cell.onpointerdown = e => {
+        if (e.button !== 0) return;
+        e.preventDefault(); cell.setPointerCapture(e.pointerId);
+        const k = wrap.clientWidth / r.W, x0 = e.clientX, y0 = e.clientY, L0 = L, T0 = T;
+        const clamp = (v, hi) => Math.min(hi, Math.max(0, v));
+        cell.onpointermove = m => { L = clamp(L0 - (m.clientX - x0) / k, sx); T = clamp(T0 - (m.clientY - y0) / k, sy); put(); };
+        cell.onpointerup = cell.onpointercancel = () => {
+          cell.onpointermove = cell.onpointerup = cell.onpointercancel = null;
+          if (L !== L0 || T !== T0) moved[c.path] = { fx: sx ? L / sx : 0.5, fy: sy ? T / sy : 0.5 };
+        };
+      };
+      wrap.appendChild(cell); n++;
+    }
+    return n;
   }
   // One shuffle at a time: Set and S wait for it; a Cancel during it is honoured when it ends.
   let pvBusy = false, pvCancelled = false;
@@ -106,7 +149,7 @@
     pvBusy = true; pvCancelled = false;
     q.querySelectorAll('button').forEach(b => { if (b.textContent !== 'Cancel') b.disabled = true; });
     try {
-      const r = await api.wallShuffle();
+      const r = await api.wallShuffle(moved);
       if (pvCancelled) api.wallPreviewCancel(); else showPreview(r);
     } finally { pvBusy = false; }
   }
@@ -114,7 +157,7 @@
   function setPreview() {
     if (pvBusy) return;
     closeQ();
-    apply(api.wallPreviewSet(), 'Wallpaper set');
+    apply(api.wallPreviewSet(moved), 'Wallpaper set');
   }
   // Start a shared wallpaper with this picture, whatever its shape.
   async function startWith(path) {

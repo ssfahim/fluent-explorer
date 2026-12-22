@@ -1,0 +1,68 @@
+// node --test wall-worker.test.js   (needs sharp: run where the app is installed, e.g.
+// NODE_PATH=~/.local/share/win-explorer/node_modules node --test wall-worker.test.js)
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'), os = require('os'), path = require('path');
+const sharp = require('sharp');
+const { compose } = require('./wall-worker');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wall-test-'));
+const open = async fp => sharp(fp).rotate();
+const W = 400, H = 200;
+// A tall picture: red on top, blue at the bottom. In a 200x200 space only half of it shows.
+async function tall(name) {
+  const fp = path.join(dir, name);
+  await sharp({ create: { width: 100, height: 400, channels: 3, background: { r: 255, g: 0, b: 0 } } })
+    .composite([{ input: { create: { width: 100, height: 200, channels: 3, background: { r: 0, g: 0, b: 255 } } }, left: 0, top: 200 }])
+    .png().toFile(fp);
+  return fp;
+}
+async function px(fp, x, y) {
+  const { data, info } = await sharp(fp).raw().toBuffer({ resolveWithObject: true });
+  const i = (y * info.width + x) * info.channels;
+  return [data[i], data[i + 1], data[i + 2]];
+}
+const red = c => c[0] > 200 && c[2] < 60, blue = c => c[2] > 200 && c[0] < 60;
+
+test('a dragged picture shows the part it was dragged to', async () => {
+  const a = await tall('a.png'), b = await tall('b.png'), out = path.join(dir, 'o.jpg');
+  const r = await compose(sharp, open, { paths: [a, b], W, H, out, focus: [{ fx: 0, fy: 0 }, { fx: 0, fy: 1 }] });
+  assert.strictEqual(r.cells.length, 2);
+  assert.deepStrictEqual(r.cells.map(c => [c.sh - c.h, c.top]), [[600, 0], [600, 600]]);
+  assert.ok(red(await px(out, 100, 100)), 'top of the first picture');
+  assert.ok(blue(await px(out, 300, 100)), 'bottom of the second picture');
+});
+
+test('without a drag every picture reports where it was cut, inside what was cut off', async () => {
+  const a = await tall('c.png'), b = await tall('d.png'), out = path.join(dir, 'p.jpg');
+  const r = await compose(sharp, open, { paths: [a, b], W, H, out });
+  for (const c of r.cells) {
+    assert.ok(c.left >= 0 && c.left <= c.sw - c.w && c.top >= 0 && c.top <= c.sh - c.h);
+    assert.ok(c.sw >= c.w && c.sh >= c.h);
+  }
+});
+
+test('out-of-range or junk positions stay inside the picture', async () => {
+  const a = await tall('e.png'), b = await tall('f.png'), out = path.join(dir, 'q.jpg');
+  const r = await compose(sharp, open, { paths: [a, b], W, H, out, focus: [{ fx: -5, fy: 9 }, { fx: 'x', fy: null }] });
+  assert.deepStrictEqual(r.cells.map(c => c.top), [600, 0]);
+});
+
+test('one narrow picture alone has nothing to drag', async () => {
+  const a = await tall('g.png'), out = path.join(dir, 'r.jpg');
+  const r = await compose(sharp, open, { paths: [a], W, H, out });
+  assert.deepStrictEqual(r.cells, []);
+});
+
+test('one wide picture fills the screen from the middle, and can be dragged', async () => {
+  const fp = path.join(dir, 'wide.png'), out = path.join(dir, 's.jpg');
+  await sharp({ create: { width: 800, height: 200, channels: 3, background: { r: 255, g: 0, b: 0 } } })
+    .composite([{ input: { create: { width: 400, height: 200, channels: 3, background: { r: 0, g: 0, b: 255 } } }, left: 400, top: 0 }])
+    .png().toFile(fp);
+  let r = await compose(sharp, open, { paths: [fp], W, H, out });
+  assert.deepStrictEqual(r.cells.map(c => [c.sw, c.sh, c.left, c.top]), [[800, 200, 200, 0]]);
+  r = await compose(sharp, open, { paths: [fp], W, H, out, focus: [{ fx: 1, fy: 0 }] });
+  assert.ok(blue(await px(out, 10, 100)) && blue(await px(out, 390, 100)), 'the right half');
+});
+
+test.after(() => fs.rmSync(dir, { recursive: true, force: true }));

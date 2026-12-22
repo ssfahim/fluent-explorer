@@ -1160,7 +1160,7 @@ async function wallApply(file) {
 // PREVIEW FIRST: the wallpaper is composed and shown before anything on the desktop changes.
 // One preview at a time; Set renames it into place, Cancel deletes it.
 const WALL_PREV_RE = /^preview-\d+\.jpg$/;
-let wallPending = null;         // { file, paths } of the preview on screen
+let wallPending = null;         // { file, paths, focus } of the preview on screen
 async function wallDropPreviews(keep) {
   try {
     for (const n of await fs.promises.readdir(WALL_DIR)) {
@@ -1169,14 +1169,28 @@ async function wallDropPreviews(keep) {
     }
   } catch {}
 }
-async function wallPreview(paths) {
+// Where the user dragged each picture inside its space: { "<path>": { fx, fy } }, both 0-1.
+// Kept by path, so a picture stays where it was put when Shuffle moves it to another space.
+function wallFocus(paths, f) {
+  const out = {};
+  if (f && typeof f === 'object') for (const p of paths) {
+    const v = Object.prototype.hasOwnProperty.call(f, p) ? f[p] : null;
+    if (v && Number.isFinite(v.fx) && Number.isFinite(v.fy)) out[p] = { fx: Math.min(1, Math.max(0, v.fx)), fy: Math.min(1, Math.max(0, v.fy)) };
+  }
+  return out;
+}
+const wallUrl = fp => 'localthumb://' + encodeURI(fp).replace(/#/g, '%23').replace(/\?/g, '%3F');
+async function wallPreview(paths, focus = {}) {
   try {
     await fs.promises.mkdir(WALL_DIR, { recursive: true });
     const file = path.join(WALL_DIR, `preview-${Date.now()}.jpg`);
-    await wallRun({ op: 'compose', paths, ...wallScreen(), out: file });
+    const scr = wallScreen();
+    const r = await wallRun({ op: 'compose', paths, focus: paths.map(p => focus[p] || null), ...scr, out: file });
     await wallDropPreviews(file);
-    wallPending = { file, paths };
-    return { ok: 1, url: 'localthumb://' + file, count: paths.length };
+    wallPending = { file, paths, focus };
+    // Each picture's space, so the window can let the user drag it (none for one narrow picture).
+    const cells = await Promise.all((r.cells || []).map(async (c, i) => ({ ...c, url: wallUrl(await resolveDisplayPath(paths[i])), path: paths[i] })));
+    return { ok: 1, url: 'localthumb://' + file, count: paths.length, W: scr.W, H: scr.H, cells };
   } catch (e) { dbg({ event: 'wallpaper_preview_fail', error: e.message }); return { ok: 0, error: e.message }; }
 }
 // A different order of the same pictures (never the order already on screen).
@@ -1206,10 +1220,20 @@ ipcMain.handle('wall:preview', (_, list) => {
     return wallPreview(fps);
   } catch (e) { return { ok: 0, error: e.message }; }
 });
-ipcMain.handle('wall:shuffle', () => wallPending ? wallPreview(wallShuffled(wallPending.paths)) : { ok: 0, error: 'no preview' });
-ipcMain.handle('wall:previewSet', async () => {
-  const pend = wallPending; wallPending = null;
+ipcMain.handle('wall:shuffle', (_, f) => wallPending
+  ? wallPreview(wallShuffled(wallPending.paths), { ...wallPending.focus, ...wallFocus(wallPending.paths, f) })
+  : { ok: 0, error: 'no preview' });
+// Set what the preview shows. Pictures dragged since it was made are put where they were dragged first.
+ipcMain.handle('wall:previewSet', async (_, f) => {
+  let pend = wallPending;
   if (!pend) return { ok: 0, error: 'no preview' };
+  const moved = wallFocus(pend.paths, f);
+  if (Object.keys(moved).length) {
+    const r = await wallPreview(pend.paths, { ...pend.focus, ...moved });
+    if (!r.ok) return r;
+    pend = wallPending;
+  }
+  wallPending = null;
   try {
     const file = path.join(WALL_DIR, `wall-${Date.now()}.jpg`); // a new name each time: the desktop caches by name
     await fs.promises.rename(pend.file, file);
