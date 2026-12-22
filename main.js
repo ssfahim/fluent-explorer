@@ -1189,7 +1189,7 @@ async function wallPreview(paths, focus = {}) {
     await wallDropPreviews(file);
     wallPending = { file, paths, focus };
     // Each picture's space, so the window can let the user drag it (none for one narrow picture).
-    const cells = await Promise.all((r.cells || []).map(async (c, i) => ({ ...c, url: wallUrl(await resolveDisplayPath(paths[i])), path: paths[i] })));
+    const cells = await Promise.all((r.cells || []).map(async (c, i) => ({ ...c, url: await resolveDisplayPath(paths[i]).then(wallUrl, () => null), path: paths[i] })));
     return { ok: 1, url: 'localthumb://' + file, count: paths.length, W: scr.W, H: scr.H, cells };
   } catch (e) { dbg({ event: 'wallpaper_preview_fail', error: e.message }); return { ok: 0, error: e.message }; }
 }

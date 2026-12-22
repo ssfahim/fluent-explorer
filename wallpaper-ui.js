@@ -116,7 +116,7 @@
     let n = 0;
     for (const c of r.cells || []) {
       const sx = c.sw - c.w, sy = c.sh - c.h;
-      if (sx < 2 && sy < 2) continue; // nothing cut off: nothing to move
+      if ((sx < 2 && sy < 2) || !c.url) continue; // nothing cut off, or no copy to show: nothing to move
       const cell = el('div', 'wall-cell'), pic = el('img');
       Object.assign(cell.style, { left: c.x / r.W * 100 + '%', top: c.y / r.H * 100 + '%', width: c.w / r.W * 100 + '%', height: c.h / r.H * 100 + '%' });
       Object.assign(pic.style, { width: c.sw / c.w * 100 + '%', height: c.sh / c.h * 100 + '%' });
