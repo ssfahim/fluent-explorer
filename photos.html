@@ -337,6 +337,7 @@ function buildDOM(){
         <button class="vb" id="cropOk" title="Apply the crop (Enter)" onclick="applyCrop()">✓</button>
         <button class="vb" data-tool="rect" title="Filled rectangle (B)">▬ Box</button>
         <button class="vb" data-tool="ellipse" title="Filled ellipse (O)">⬬ Oval</button>
+        <button class="vb" id="rotBtn" title="Rotate a quarter turn (R)" onclick="edRotate()">⟳ Rotate</button>
         <div class="vsep"></div>
         ${EDIT_COLORS.map(c=>`<button class="sw" data-color="${c}" style="background:${c}" title="${c}"></button>`).join('')}
         <input type="color" id="ecol" title="Any colour">
@@ -665,13 +666,10 @@ async function edEnter(img){
   try{ const r=await api.readOriginal(img.path); if(r&&r.ok) bm=await createImageBitmap(new Blob([r.buf])); else { toast('Can’t edit: '+((r&&r.error)||'unreadable')); return; } }
   catch(e){ logClientErr('edit-decode', img.path, e); toast('This picture’s format can’t be edited'); return; }
   if(images[vi]!==img||mode!=='viewer'){ bm.close(); return; } // moved on while it loaded
-  let base=bm;
-  if(rot){ // bake the view's rotation into the picture being edited
-    const q=rot%180, oc=new OffscreenCanvas(q?bm.height:bm.width, q?bm.width:bm.height), c=oc.getContext('2d');
-    c.translate(oc.width/2, oc.height/2); c.rotate(rot*Math.PI/180); c.drawImage(bm, -bm.width/2, -bm.height/2);
-    bm.close(); base=oc.transferToImageBitmap();
-  }
-  ed={ path:img.path, ext:(img.ext||'').toLowerCase(), base, W:base.width, H:base.height, ops:[], redo:[], tool:'crop', color:'#000000', sel:null, drag:null, pv:null, v:null };
+  ed={ path:img.path, ext:(img.ext||'').toLowerCase(), base:bm, W:bm.width, H:bm.height, ops:[], redo:[], tool:'crop', color:'#000000', sel:null, drag:null, pv:null, v:null };
+  // The view's rotation (R before E) is an EDIT, one step per quarter turn: it is saved,
+  // it can be undone, and a rotation with nothing else is still something to save.
+  for(let q=rot/90; q>0; q--){ edTurn(1); ed.ops.push({ t:'rot' }); }
   infoOn=false; document.getElementById('ipc').innerHTML='';
   document.getElementById('viewer').classList.add('editing');
   clearTimeout(idleTmr); chromeHidden=false; applyChrome();
@@ -696,6 +694,21 @@ function exitEdit(force){
   if(vcanvas){ fitCanvas(); drawBM(); }
   showChrome();
 }
+// Turn the picture being edited a quarter turn clockwise, *q* times, and carry every step
+// (crops and shapes, done and undone) with it, so they stay where they were drawn.
+function edTurn(q){
+  q=((q%4)+4)%4; if(!q) return;
+  const b=ed.base, odd=q%2, oc=new OffscreenCanvas(odd?b.height:b.width, odd?b.width:b.height), c=oc.getContext('2d');
+  c.translate(oc.width/2, oc.height/2); c.rotate(q*Math.PI/2); c.drawImage(b, -b.width/2, -b.height/2);
+  b.close(); ed.base=oc.transferToImageBitmap();
+  for(let i=0;i<q;i++){
+    const H=ed.H;
+    for(const o of [...ed.ops, ...ed.redo]) if(o.t!=='rot') Object.assign(o, { x:H-o.y-o.h, y:o.x, w:o.h, h:o.w });
+    [ed.W, ed.H]=[ed.H, ed.W];
+  }
+  ed.sel=null;
+}
+function edRotate(){ if(!ed) return; edTurn(1); ed.ops.push({ t:'rot' }); ed.redo=[]; edLayout(); }
 const edCrop=()=>{ for(let i=ed.ops.length-1;i>=0;i--) if(ed.ops[i].t==='crop') return ed.ops[i]; return {x:0,y:0,w:ed.W,h:ed.H}; };
 // Fit the visible part of the picture below the bar, and draw it once at that size (pv), so moving
 // the mouse only repaints a screen-sized picture, never the full-resolution one.
@@ -724,7 +737,7 @@ function edDraw(){
   x.drawImage(ed.pv, dx, dy);
   const map=(px,py)=>({ x:dx+(px-c.x)*s, y:dy+(py-c.y)*s });
   x.save(); x.beginPath(); x.rect(dx,dy,pw,ph); x.clip();
-  for(const o of ed.ops) if(o.t!=='crop') edShape(x, o, map);
+  for(const o of ed.ops) if(o.t==='rect'||o.t==='ellipse') edShape(x, o, map);
   const d=ed.drag&&edRect(ed.drag);
   if(d && ed.tool!=='crop') edShape(x, {...d, t:ed.tool, color:ed.color}, map);
   const sel=(d && ed.tool==='crop') ? d : ed.sel;
@@ -766,12 +779,15 @@ function edUndo(){
   if(!ed) return;
   if(ed.sel){ ed.sel=null; edDraw(); edBtns(); return; }
   const o=ed.ops.pop(); if(!o) return; ed.redo.push(o);
-  if(o.t==='crop') edLayout(); else { edDraw(); edBtns(); }
+  if(o.t==='rot') edTurn(3); // back a quarter turn
+  if(o.t==='crop'||o.t==='rot') edLayout(); else { edDraw(); edBtns(); }
 }
 function edRedo(){
   if(!ed) return;
-  const o=ed.redo.pop(); if(!o) return; ed.ops.push(o); ed.sel=null;
-  if(o.t==='crop') edLayout(); else { edDraw(); edBtns(); }
+  const o=ed.redo.pop(); if(!o) return;
+  if(o.t==='rot') edTurn(1);
+  ed.ops.push(o); ed.sel=null;
+  if(o.t==='crop'||o.t==='rot') edLayout(); else { edDraw(); edBtns(); }
 }
 function edTool(t){
   if(!ed) return; ed.tool=t; if(t!=='crop') ed.sel=null;
@@ -796,9 +812,16 @@ async function edRender(){
   const ext=ed.ext==='png'?'png':ed.ext==='webp'?'webp':'jpg';
   if(ext==='jpg'){ x.fillStyle='#fff'; x.fillRect(0,0,c.w,c.h); } // JPEG has no transparency
   x.drawImage(ed.base, -c.x, -c.y);
-  for(const o of ed.ops) if(o.t!=='crop') edShape(x, o, (px,py)=>({ x:px-c.x, y:py-c.y }));
+  for(const o of ed.ops) if(o.t==='rect'||o.t==='ellipse') edShape(x, o, (px,py)=>({ x:px-c.x, y:py-c.y }));
   const blob=await oc.convertToBlob({ type:ext==='jpg'?'image/jpeg':'image/'+ext, quality:0.92 });
   return { ext, bytes:new Uint8Array(await blob.arrayBuffer()) };
+}
+// Ctrl+S outside edit mode: the turn made with R is saved as a copy, the same as in edit mode.
+async function quickSave(){
+  if(ed) return saveCopy();
+  if(!rot){ toast('Nothing to save yet — rotate (R) or edit (E) first'); return; }
+  await enterEdit();
+  if(ed) await saveCopy();
 }
 async function saveCopy(){
   if(!ed||saveCopy.busy) return;
@@ -836,6 +859,7 @@ function edKey(e){
   else if(k==='c'||k==='C') edTool('crop');
   else if(k==='b'||k==='B') edTool('rect');
   else if(k==='o'||k==='O') edTool('ellipse');
+  else if(k==='r'||k==='R') edRotate();
 }
 
 // ═══ NATIVE DRAG (from gallery items) ═══
@@ -870,6 +894,7 @@ document.addEventListener('keydown', e => {
     else if(e.key==='Escape'){ e.preventDefault(); cancelDelete(); }
     return; // the question is open: no other key acts
   }
+  if(mode==='viewer' && (e.ctrlKey||e.metaKey) && (e.key==='s'||e.key==='S')){ e.preventDefault(); quickSave(); return; }
   if(mode==='viewer'){
     if(e.key==='ArrowRight'||e.key==='ArrowDown'){ e.preventDefault(); goNext(); }
     else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){ e.preventDefault(); goPrev(); }
