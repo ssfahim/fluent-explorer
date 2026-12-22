@@ -112,6 +112,10 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
 - **Set as wallpaper.** Right-click a picture (or 🖥 / **W** in Photos). A wide picture is set
   straight away. A square or portrait one asks: use it alone (in the middle, on black) or pick a
   second picture, by clicking it in any Fluent window, to put beside it.
+- **Go to source.** Right-click a picture (or 🔗 in Photos) to open the page it was saved from,
+  when the tool that saved it wrote a line to `~/.local/share/image-sources/sources.jsonl`
+  (`{"sha256": "<hex of the file>", "url": "https://..."}`, one per line, later lines win).
+  Matched by content, so renaming or moving the picture keeps the link.
 - **Explorer type-ahead.** Start typing a filename to jump to it (Windows Explorer behaviour).
 - **Home-PC GPU acceleration.** Image rasterization is offloaded to the GPU (enabled even on
   Chromium-blocklisted Linux GPUs) for smoother rendering and lower CPU. If a flaky driver causes

@@ -6,6 +6,13 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.14.0 — Go to source
+
+- [ ] Right-click a picture that a downloader recorded in `~/.local/share/image-sources/sources.jsonl` → 🔗 Go to source opens its post/page in the default browser.
+- [ ] Rename or move the picture first: still found (matched by content, not name).
+- [ ] A picture with no record says "No source is recorded for this picture"; nothing opens.
+- [ ] Photos: the 🔗 button does the same for the picture shown.
+
 ## v1.13.1 — Odd file names are only text
 
 File and folder names were pasted into inline `onclick` handlers and into the page as HTML, so a

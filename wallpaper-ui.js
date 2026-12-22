@@ -85,4 +85,13 @@
   }, true);
 
   window.Wall = { set, pick, picking: () => !!picking, refreshBar: showBar };
+
+  // Go to source: open the page/post a picture was saved from (see main.js, GO TO SOURCE).
+  window.openSource = async path => {
+    if (!path) return;
+    const r = await api.openSource(path);
+    if (!r || !r.ok) note('Couldn’t look it up: ' + ((r && r.error) || 'unknown error'));
+    else if (!r.found) note('No source is recorded for this picture');
+    else note('Opening the source in your browser');
+  };
 })();

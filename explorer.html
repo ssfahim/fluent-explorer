@@ -991,6 +991,7 @@ const m=fillCtx([
   isDir&&['📑 Open in New Tab',()=>{addTab(path);hideCtx()}],
   isImage&&['🖼️ View in Photos',()=>{openItem(path,false,true);hideCtx()}],
   isImage&&['🖥️ Set as wallpaper',()=>{hideCtx();Wall.set(path)}],
+  isImage&&['🔗 Go to source',()=>{hideCtx();openSource(path)}],
   ['🖥️ Terminal Here',()=>{api.openTerminal(termDir);hideCtx()}],
   '-',
   ['✂️ Cut',()=>{api.clipSet({paths:[path],action:'cut'});hideCtx()}],

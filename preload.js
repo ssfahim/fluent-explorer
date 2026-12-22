@@ -93,5 +93,6 @@ contextBridge.exposeInMainWorld('api', {
   wallPickCancel: () => ipcRenderer.invoke('wall:pickCancel'),
   wallPickState: () => ipcRenderer.invoke('wall:pickState'),
   wallPickSecond: p => ipcRenderer.invoke('wall:pickSecond', p),
+  openSource: p => ipcRenderer.invoke('src:open', p),
   onWallPicking: cb => ipcRenderer.on('wall:picking', (_, st) => cb(st)),
 });
