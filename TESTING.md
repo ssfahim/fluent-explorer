@@ -6,6 +6,12 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.16.0 — Wallpaper preview and shuffle
+
+- [ ] Every way of setting a wallpaper (one wide picture, "Use it alone", picked pictures, an Explorer selection) first shows the finished wallpaper; the desktop does not change until Set wallpaper (or Enter).
+- [ ] 2+ pictures: Shuffle (or S) shows the same pictures in another order (never the same order twice in a row).
+- [ ] Cancel (or Esc) changes nothing and leaves no preview file in ~/.local/share/fluent-explorer/wallpapers.
+
 ## v1.15.0 — Wallpaper with several pictures
 
 - [ ] Explorer: select 2–6 pictures (Ctrl+click), right-click one → "Set N pictures as wallpaper": all of them, in list order.

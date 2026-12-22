@@ -88,14 +88,16 @@ contextBridge.exposeInMainWorld('api', {
   // Photos: switch the open viewer to another picture (`--photos-reuse`).
   onPhotosShow: cb => ipcRenderer.on('photos:show', (_, m) => cb(m)),
   wallInspect: p => ipcRenderer.invoke('wall:inspect', p),
-  wallSet: p => ipcRenderer.invoke('wall:set', p),
   wallPickStart: p => ipcRenderer.invoke('wall:pickStart', p),
   wallPickCancel: () => ipcRenderer.invoke('wall:pickCancel'),
   wallPickState: () => ipcRenderer.invoke('wall:pickState'),
   wallPickAdd: p => ipcRenderer.invoke('wall:pickAdd', p),
   wallPickUndo: () => ipcRenderer.invoke('wall:pickUndo'),
   wallPickDone: () => ipcRenderer.invoke('wall:pickDone'),
-  wallSetMany: list => ipcRenderer.invoke('wall:setMany', list),
+  wallPreview: list => ipcRenderer.invoke('wall:preview', list),
+  wallShuffle: () => ipcRenderer.invoke('wall:shuffle'),
+  wallPreviewSet: () => ipcRenderer.invoke('wall:previewSet'),
+  wallPreviewCancel: () => ipcRenderer.invoke('wall:previewCancel'),
   openSource: p => ipcRenderer.invoke('src:open', p),
   onWallPicking: cb => ipcRenderer.on('wall:picking', (_, st) => cb(st)),
 });
