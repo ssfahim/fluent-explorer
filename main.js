@@ -1394,10 +1394,10 @@ ipcMain.handle('net:mount', async (_, loc) => {
   if (loc.type === 'smb') return mountSmb(loc);
 
   if (loc.type === 'nfs') {
-    const mountPoint = `/tmp/winex-nfs-${loc.host}-${(loc.share||'').replace(/[^a-zA-Z0-9]/g, '_')}`;
+    const mountPoint = `/tmp/winex-nfs-${String(loc.host).replace(/[^a-zA-Z0-9.-]/g, '_')}-${(loc.share||'').replace(/[^a-zA-Z0-9]/g, '_')}`;
     try { fs.mkdirSync(mountPoint, { recursive: true }); } catch {}
     return new Promise(resolve => {
-      exec(`mount -t nfs "${loc.host}:${loc.share}" "${mountPoint}"`, { timeout: 15000 }, (err) => {
+      execFile('mount', ['-t', 'nfs', `${loc.host}:${loc.share}`, mountPoint], { timeout: 15000 }, (err) => {
         if (!err) resolve({ ok: 1, mountPath: mountPoint });
         else resolve({ ok: 0, error: err.message + '\n\nTip: Try manually: sudo mount -t nfs ' + loc.host + ':' + loc.share + ' ' + mountPoint });
       });

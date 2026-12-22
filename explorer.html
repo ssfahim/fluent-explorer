@@ -478,7 +478,7 @@ async function loadDirInto(pane){
   const tok=t._loadTok=(t._loadTok||0)+1, dir=t.path;
   const r=await api.readdirPaged(dir, 0, 500);
   if(tok!==t._loadTok) return;
-  if(!r.ok){el.innerHTML=`<div class="empty"><div class="big">⚠️</div><div>${r.error}</div></div>`;return}
+  if(!r.ok){el.innerHTML=`<div class="empty"><div class="big">⚠️</div><div>${escAttr(r.error)}</div></div>`;return}
 
   t.entries=r.entries;
 
@@ -774,7 +774,7 @@ function startRename(name){
   const t=ct(); const e=t&&t.entries.find(x=>x.name===name); if(!e)return;
   const pane=focusedPane(); let tile=null; pane.el.querySelectorAll('.gi,.li,.ti').forEach(x=>{ if(!tile&&x.getAttribute('data-name')===name)tile=x; });
   if(!tile){ const nn=prompt('Rename to:',name); if(nn&&nn!==name)api.smartRename(e.path,nn).then(r=>{ if(r&&r.ok)loadDir(); else if(r&&r.error)alert('Rename failed: '+r.error); }); return; }
-  const label=tile.querySelector('.fn,.tname,.ln span'); if(!label)return;
+  const label=tile.querySelector('.fn,.tname,.ln>span:last-child'); if(!label)return;
   const inp=document.createElement('input'); inp.className='rename-input'; inp.value=name; inp.spellcheck=false;
   label.replaceWith(inp); inp.focus();
   const dot=name.lastIndexOf('.'); try{ inp.setSelectionRange(0, dot>0?dot:name.length); }catch{}
