@@ -1180,6 +1180,38 @@ ipcMain.handle('wall:pickSecond', async (_, p) => {
   return wallSet([first, second]);
 });
 
+// ══════════════ GO TO SOURCE ══════════════
+// Where a picture came from, written by whatever saved it: one JSON object per line in
+// ~/.local/share/image-sources/sources.jsonl — {"sha256": "<hex>", "url": "https://..."} (later
+// lines win). Keyed by the picture's CONTENT, so a rename or a move does not lose it.
+const SRC_INDEX = path.join(HOME, '.local/share/image-sources/sources.jsonl');
+function srcSha(fp) {
+  return new Promise((res, rej) => {
+    const h = crypto.createHash('sha256'), s = fs.createReadStream(fp);
+    s.on('data', d => h.update(d)); s.on('error', rej); s.on('end', () => res(h.digest('hex')));
+  });
+}
+async function srcLookup(p) {
+  const fp = normPath(String(p || ''));
+  if (!path.isAbsolute(fp) || !IMG_EXT.has(path.extname(fp).toLowerCase().slice(1))) return '';
+  const want = await srcSha(fp);
+  let text; try { text = await fs.promises.readFile(SRC_INDEX, 'utf8'); } catch { return ''; }
+  let url = '';
+  for (const ln of text.split('\n')) {
+    if (!ln.includes(want)) continue;
+    try { const d = JSON.parse(ln); if (d && d.sha256 === want && /^https?:\/\/[^\s]+$/i.test(d.url || '')) url = d.url; } catch {}
+  }
+  return url;
+}
+ipcMain.handle('src:open', async (_, p) => {
+  try {
+    const url = await srcLookup(p);
+    if (!url) return { ok: 1, found: false };
+    await shell.openExternal(url);
+    return { ok: 1, found: true };
+  } catch (e) { return { ok: 0, error: e.message }; }
+});
+
 // ══════════════ SMB / NETWORK SHARES (Windows "Map Network Drive"-style) ══════════════
 const nodeNet = require('net');
 

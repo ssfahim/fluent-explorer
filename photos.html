@@ -329,6 +329,7 @@ function buildDOM(){
         <button class="vb" title="Rotate (R)" onclick="rotate()">↻</button>
         <button class="vb" title="Edit: crop and shapes (E)" onclick="enterEdit()">✎</button>
         <button class="vb" title="Set as wallpaper (W)" onclick="Wall.set(images[vi]&&images[vi].path)">🖥</button>
+        <button class="vb" title="Go to source: the post or page it was saved from" onclick="openSource(images[vi]&&images[vi].path)">🔗</button>
         <button class="vb" title="Delete (Del)" onclick="askDelete()">🗑</button>
         <button class="vb" id="infoBtn" title="Info (I)" onclick="infoOn=!infoOn;updUI()">ⓘ</button>
         <button class="vb${filmOn?' act':''}" id="filmBtn" title="Filmstrip (F)" onclick="toggleFilm()">▤</button>
