@@ -1095,9 +1095,9 @@ ipcMain.handle('session:load', async () => {
 // fit setting is left alone (an exact-size picture looks the same under every one of them).
 const WALL_DIR = path.join(HOME, '.local/share/fluent-explorer/wallpapers');
 const WALL_KEEP = 5;            // older composed pictures are removed; only files named by us
-const WALL_FILLS = 1.2;         // width/height at or above this fills a wide screen on its own
 const WALL_RE = /^wall-\d+\.jpg$/;
-let wallFirst = null;           // the picture waiting for a second one to go beside it
+const WALL_MAX = 6;             // pictures on one wallpaper
+let wallPicks = [];             // pictures picked so far for a shared wallpaper, in order
 
 function wallPath(p) {
   const fp = typeof p === 'string' ? normPath(p) : '';
@@ -1112,30 +1112,34 @@ async function wallInput(fp) {
   if (ni.isEmpty() || !sharp) throw new Error('this picture can’t be read');
   return sharp(ni.toPNG());
 }
-async function wallDims(fp) {
-  const { info } = await (await wallInput(fp)).resize(64, 64, { fit: 'inside' }).toBuffer({ resolveWithObject: true });
-  return { w: info.width, h: info.height }; // aspect is all that is needed, and this is upright
+// The picture work runs in a system Node process (wall-worker.js): decoding pictures inside
+// Electron crashed the whole app (SIGTRAP). With no `node`, it runs here one job at a time.
+const WW = require('./wall-worker');
+async function wallRun(req) {
+  const nodeBin = findNode();
+  if (nodeBin) {
+    try {
+      const r = await new Promise((res, rej) => execFile(nodeBin, [path.join(__dirname, 'wall-worker.js'), JSON.stringify(req)],
+        { timeout: 120000, maxBuffer: 1 << 20, env: { ...process.env, ELECTRON_RUN_AS_NODE: '' } },
+        (e, out) => { if (e) return rej(e); try { res(JSON.parse(out)); } catch (x) { rej(x); } }));
+      if (r && r.ok) return r;
+      dbg({ event: 'wall_worker_fail', error: r && r.error }); // e.g. a format this libvips can't read: try below
+    } catch (e) { dbg({ event: 'wall_worker_fail', error: e.message }); }
+  }
+  if (!sharp) throw new Error('no image library');
+  return inProcess(() => req.op === 'dims'
+    ? WW.dims(wallInput, req.path).then(d => ({ ok: 1, ...d }))
+    : WW.compose(sharp, wallInput, req));
 }
+async function wallDims(fp) { const r = await wallRun({ op: 'dims', path: fp }); return { w: r.w, h: r.h }; }
 function wallScreen() {
   const d = screen.getPrimaryDisplay();
   return { W: Math.round(d.size.width * d.scaleFactor), H: Math.round(d.size.height * d.scaleFactor) };
 }
 async function wallCompose(paths) {
-  const { W, H } = wallScreen(), black = { r: 0, g: 0, b: 0 };
-  let img;
-  if (paths.length === 2) {
-    const lw = Math.floor(W / 2), rw = W - lw;
-    const half = async (fp, w) => (await wallInput(fp)).resize(w, H, { fit: 'cover', position: sharp.strategy.attention }).toBuffer();
-    const [a, b] = await Promise.all([half(paths[0], lw), half(paths[1], rw)]);
-    img = sharp({ create: { width: W, height: H, channels: 3, background: black } }).composite([{ input: a, left: 0, top: 0 }, { input: b, left: lw, top: 0 }]);
-  } else {
-    const { w, h } = await wallDims(paths[0]);
-    const fit = w / h >= WALL_FILLS ? 'cover' : 'contain';
-    img = (await wallInput(paths[0])).resize(W, H, { fit, background: black }).flatten({ background: black });
-  }
   await fs.promises.mkdir(WALL_DIR, { recursive: true });
   const out = path.join(WALL_DIR, `wall-${Date.now()}.jpg`); // a new name each time: the desktop caches by name
-  await img.jpeg({ quality: 92 }).toFile(out);
+  await wallRun({ op: 'compose', paths, ...wallScreen(), out });
   return out;
 }
 function gset(args) {
@@ -1161,23 +1165,42 @@ async function wallSet(paths) {
     return { ok: 1 };
   } catch (e) { dbg({ event: 'wallpaper_fail', error: e.message }); return { ok: 0, error: e.message }; }
 }
+function wallState() {
+  return wallPicks.length ? { count: wallPicks.length, max: WALL_MAX, name: path.basename(wallPicks[wallPicks.length - 1]) } : null;
+}
 function wallBroadcast() {
-  const st = wallFirst ? { name: path.basename(wallFirst) } : null;
+  const st = wallState();
   for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send('wall:picking', st); } catch {} }
 }
 ipcMain.handle('wall:inspect', async (_, p) => {
-  try { const { w, h } = await wallDims(wallPath(p)); return { ok: 1, w, h, fills: w / h >= WALL_FILLS }; }
+  try { const { w, h } = await wallDims(wallPath(p)); return { ok: 1, w, h, fills: w / h >= WW.FILLS }; }
   catch (e) { return { ok: 0, error: e.message }; }
 });
 ipcMain.handle('wall:set', (_, p) => { try { return wallSet([wallPath(p)]); } catch (e) { return { ok: 0, error: e.message }; } });
-ipcMain.handle('wall:pickStart', (_, p) => { try { wallFirst = wallPath(p); wallBroadcast(); return { ok: 1 }; } catch (e) { return { ok: 0, error: e.message }; } });
-ipcMain.handle('wall:pickCancel', () => { wallFirst = null; wallBroadcast(); return { ok: 1 }; });
-ipcMain.handle('wall:pickState', () => wallFirst ? { name: path.basename(wallFirst) } : null);
-ipcMain.handle('wall:pickSecond', async (_, p) => {
-  if (!wallFirst) return { ok: 0, error: 'nothing is waiting for a second picture' };
-  let second; try { second = wallPath(p); } catch (e) { return { ok: 0, error: e.message }; }
-  const first = wallFirst; wallFirst = null; wallBroadcast();
-  return wallSet([first, second]);
+ipcMain.handle('wall:pickStart', (_, p) => { try { wallPicks = [wallPath(p)]; wallBroadcast(); return { ok: 1 }; } catch (e) { return { ok: 0, error: e.message }; } });
+ipcMain.handle('wall:pickCancel', () => { wallPicks = []; wallBroadcast(); return { ok: 1 }; });
+ipcMain.handle('wall:pickState', () => wallState());
+// Add a picture to the shared wallpaper. A picture already in it, or one past the limit, is refused.
+ipcMain.handle('wall:pickAdd', (_, p) => {
+  if (!wallPicks.length) return { ok: 0, error: 'nothing is being picked' };
+  let fp; try { fp = wallPath(p); } catch (e) { return { ok: 0, error: e.message }; }
+  if (wallPicks.includes(fp)) return { ok: 0, error: 'that picture is already in it' };
+  if (wallPicks.length >= WALL_MAX) return { ok: 0, error: `up to ${WALL_MAX} pictures` };
+  wallPicks.push(fp); wallBroadcast(); return { ok: 1, count: wallPicks.length };
+});
+ipcMain.handle('wall:pickUndo', () => { wallPicks.pop(); wallBroadcast(); return { ok: 1, count: wallPicks.length }; });
+ipcMain.handle('wall:pickDone', async () => {
+  if (wallPicks.length < 2) return { ok: 0, error: 'pick at least one more picture' };
+  const picks = wallPicks; wallPicks = []; wallBroadcast();
+  return wallSet(picks);
+});
+// Several pictures at once (Explorer's selection), in the order given.
+ipcMain.handle('wall:setMany', (_, list) => {
+  try {
+    const fps = [...new Set((Array.isArray(list) ? list : []).map(wallPath))];
+    if (fps.length < 2 || fps.length > WALL_MAX) return { ok: 0, error: `pick 2 to ${WALL_MAX} pictures` };
+    return wallSet(fps);
+  } catch (e) { return { ok: 0, error: e.message }; }
 });
 
 // ══════════════ GO TO SOURCE ══════════════

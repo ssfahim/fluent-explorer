@@ -92,7 +92,10 @@ contextBridge.exposeInMainWorld('api', {
   wallPickStart: p => ipcRenderer.invoke('wall:pickStart', p),
   wallPickCancel: () => ipcRenderer.invoke('wall:pickCancel'),
   wallPickState: () => ipcRenderer.invoke('wall:pickState'),
-  wallPickSecond: p => ipcRenderer.invoke('wall:pickSecond', p),
+  wallPickAdd: p => ipcRenderer.invoke('wall:pickAdd', p),
+  wallPickUndo: () => ipcRenderer.invoke('wall:pickUndo'),
+  wallPickDone: () => ipcRenderer.invoke('wall:pickDone'),
+  wallSetMany: list => ipcRenderer.invoke('wall:setMany', list),
   openSource: p => ipcRenderer.invoke('src:open', p),
   onWallPicking: cb => ipcRenderer.on('wall:picking', (_, st) => cb(st)),
 });

@@ -40,7 +40,7 @@
     row.append(
       btn('Cancel', '', closeQ),
       btn('Use it alone', '', () => { closeQ(); apply(api.wallSet(path), 'Wallpaper set'); }),
-      btn('Pick another to go beside it', 'go', async () => { closeQ(); const r = await api.wallPickStart(path); if (!r || !r.ok) note('Couldn’t start: ' + ((r && r.error) || 'unknown error')); })
+      btn('Pick more to go beside it', 'go', async () => { closeQ(); const r = await api.wallPickStart(path); if (!r || !r.ok) note('Couldn’t start: ' + ((r && r.error) || 'unknown error')); })
     );
     q.appendChild(row); document.body.appendChild(q);
     row.lastChild.focus();
@@ -54,20 +54,39 @@
     ask(path, i.w === i.h || Math.abs(i.w - i.h) / Math.max(i.w, i.h) < 0.05 ? 'square' : i.w > i.h ? 'not wide enough' : 'portrait');
   }
 
+  // Pictures for a shared wallpaper are picked one click at a time, in any Fluent window.
   function showBar() {
     document.querySelectorAll('.wall-bar').forEach(b => b.remove());
     if (!picking) return;
-    const bar = el('div', 'wall-bar');
-    bar.appendChild(el('span', null, 'Click the picture to put beside ' + picking.name));
-    if (typeof window.wallCurrent === 'function') // Photos: the picture on screen
-      bar.appendChild(btn('Use the one shown', 'go', () => { const c = window.wallCurrent(); if (c) pick(c); else note('Open a picture first, or click one in the gallery'); }));
-    bar.appendChild(btn('Cancel', '', () => api.wallPickCancel()));
+    const bar = el('div', 'wall-bar'), n = picking.count || 1, max = picking.max || 6;
+    bar.appendChild(el('span', null, n >= max
+      ? `${n} picked (the most) — set it`
+      : `${n} picked — click ${n < 2 ? 'a picture' : 'more pictures'} to add (up to ${max})`));
+    if (typeof window.wallCurrent === 'function' && n < max) // Photos: the picture on screen
+      bar.appendChild(btn('Add the one shown', '', () => { const c = window.wallCurrent(); if (c) pick(c); else note('Open a picture first, or click one in the gallery'); }));
+    const go = btn(`Set wallpaper (${n})`, 'go', done); go.disabled = n < 2; if (n < 2) go.style.opacity = '.45';
+    bar.append(go, btn('Undo last', '', () => api.wallPickUndo()), btn('Cancel', '', () => api.wallPickCancel()));
     document.body.appendChild(bar);
   }
   async function pick(path) {
     if (!picking || !path) return false;
-    apply(api.wallPickSecond(path), 'Wallpaper set: two pictures side by side');
-    return true;
+    const r = await api.wallPickAdd(path);
+    if (!r || !r.ok) note('Not added: ' + ((r && r.error) || 'unknown error'));
+    return true; // the click was a pick either way; never also select or open it
+  }
+  function done() { if (picking && picking.count >= 2) apply(api.wallPickDone(), 'Wallpaper set: ' + picking.count + ' pictures'); }
+  // Start a shared wallpaper with this picture, whatever its shape.
+  async function startWith(path) {
+    if (!path) return;
+    const r = await api.wallPickStart(path);
+    if (!r || !r.ok) note('Couldn’t start: ' + ((r && r.error) || 'unknown error'));
+  }
+  // Several pictures at once (Explorer's selection).
+  function setMany(paths) {
+    const list = [...new Set(paths || [])];
+    if (list.length < 2) return set(list[0]);
+    if (list.length > 6) { note('Pick up to 6 pictures for one wallpaper'); return; }
+    apply(api.wallSetMany(list), 'Wallpaper set: ' + list.length + ' pictures');
   }
 
   api.onWallPicking(s => { picking = s; showBar(); });
@@ -82,9 +101,11 @@
       if (e.key === 'Escape') closeQ();
       else if (e.key === 'Enter') { const f = q.contains(document.activeElement) ? document.activeElement : q.querySelector('.go'); f && f.click(); }
     } else if (picking && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); api.wallPickCancel(); }
+    // A focused button or text field keeps its own Enter.
+    else if (picking && e.key === 'Enter' && !document.querySelector('#cbar,#dbar') && !(e.target.closest && e.target.closest('button,input,textarea,select,[contenteditable]'))) { e.preventDefault(); e.stopImmediatePropagation(); done(); }
   }, true);
 
-  window.Wall = { set, pick, picking: () => !!picking, refreshBar: showBar };
+  window.Wall = { set, setMany, startWith, pick, picking: () => !!picking, refreshBar: showBar };
 
   // Go to source: open the page/post a picture was saved from (see main.js, GO TO SOURCE).
   window.openSource = async path => {

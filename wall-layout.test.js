@@ -1,0 +1,35 @@
+// node --test wall-layout.test.js
+const test = require('node:test');
+const assert = require('node:assert');
+const { wallLayout } = require('./wall-layout');
+
+const W = 2112, H = 1188, P = 2 / 3, L = 3 / 2;
+const rows = cells => new Set(cells.map(c => c.y)).size;
+function tiles(cells) { // covers the screen exactly, nothing overlaps
+  assert.strictEqual(cells.reduce((s, c) => s + c.w * c.h, 0), W * H);
+  for (const c of cells) assert.ok(c.w > 0 && c.h > 0 && c.x + c.w <= W && c.y + c.h <= H);
+}
+
+test('two portraits share one row, as before', () => {
+  const c = wallLayout([P, P], W, H); tiles(c);
+  assert.strictEqual(rows(c), 1); assert.deepStrictEqual(c.map(x => x.x), [0, 1056]);
+});
+test('three portraits fill a wide screen in one row', () => {
+  const c = wallLayout([P, P, P], W, H); tiles(c); assert.strictEqual(rows(c), 1);
+});
+test('four landscapes go two by two', () => {
+  const c = wallLayout([L, L, L, L], W, H); tiles(c); assert.strictEqual(rows(c), 2);
+  assert.deepStrictEqual(c.map(x => [x.x > 0 ? 1 : 0, x.y > 0 ? 1 : 0]), [[0, 0], [1, 0], [0, 1], [1, 1]]);
+});
+test('a wide picture gets more room than a tall one in the same row', () => {
+  const c = wallLayout([L, P], W, H); tiles(c); assert.ok(c[0].w > c[1].w);
+});
+test('order is kept: left to right, top to bottom', () => {
+  for (const n of [2, 3, 4, 5, 6]) {
+    const c = wallLayout(Array(n).fill(P), W, H); tiles(c);
+    for (let i = 1; i < n; i++) assert.ok(c[i].y > c[i - 1].y || (c[i].y === c[i - 1].y && c[i].x > c[i - 1].x));
+  }
+});
+test('six portraits are not squeezed into one row of slivers', () => {
+  assert.ok(rows(wallLayout(Array(6).fill(P), W, H)) >= 2);
+});
