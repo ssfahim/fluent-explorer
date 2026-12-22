@@ -6,6 +6,23 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.13.1 — Odd file names are only text
+
+File and folder names were pasted into inline `onclick` handlers and into the page as HTML, so a
+name with `"` broke out of the attribute and a name like `<img src=x onerror=…>` became markup.
+Now tiles, breadcrumbs and sidebar places carry the path in a `data-path` attribute and the
+clicks are handled by listeners; the right-click and Open With menus are built with DOM calls;
+every name shown is escaped. Open With runs its helpers without a shell (`execFile`), so a name
+with `"` or `$(…)` stays one argument.
+- [ ] Make files named `a"b.txt`, `it's.txt`, `<img src=x onerror=alert(1)>.txt`, `x&amp;y.txt`,
+      `$(touch PWNED).txt`, a wide picture `p "q" 'r' <i>&.png` and a folder `d"ir 'x' <b>&`.
+- [ ] In grid, list and tiles view each name shows exactly as on disk; no alert, no extra elements.
+- [ ] Click, Ctrl+click, double-click and right-click work on each of them.
+- [ ] Right-click menu on them: Open, Open in New Tab, View in Photos, Set as wallpaper, Cut, Copy,
+      Rename, Trash, Favourite, Properties, Open With… all act on the right file.
+- [ ] Open With… on `$(touch PWNED).txt` opens it, and no `PWNED` file appears anywhere.
+- [ ] Enter the odd folder: tab title, breadcrumbs, sidebar Favourite show its name and navigate.
+
 ## v1.13.0 — Set as wallpaper
 
 - [ ] Explorer: right-click a wide (landscape) picture → 🖥️ Set as wallpaper: set straight away, fills the screen.
