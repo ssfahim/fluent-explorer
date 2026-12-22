@@ -973,11 +973,12 @@ window.addEventListener('mouseout',e=>{
 });
 
 // ═══ CONTEXT MENU ═══
-function showCtx(ev,path,isDir,isImage,isVideo){ev.preventDefault();ev.stopPropagation();const m=document.getElementById('ctx');let h='';
+let ctxPath=''; // the item the open menu is for
+function showCtx(ev,path,isDir,isImage,isVideo){ev.preventDefault();ev.stopPropagation();ctxPath=path;const m=document.getElementById('ctx');let h='';
 h+=`<button class="ci" onclick="openItem('${esc(path)}',${isDir},${isImage});hideCtx()">📂 Open</button>`;
 if(isDir)h+=`<button class="ci" onclick="addTab('${esc(path)}');hideCtx()">📑 Open in New Tab</button>`;
 if(isImage)h+=`<button class="ci" onclick="openItem('${esc(path)}',false,true);hideCtx()">🖼️ View in Photos</button>`;
-if(isImage)h+=`<button class="ci" onclick="hideCtx();Wall.set('${esc(path)}')">🖥️ Set as wallpaper</button>`;
+if(isImage)h+=`<button class="ci" onclick="hideCtx();Wall.set(ctxPath)">🖥️ Set as wallpaper</button>`; // path kept out of the markup
 h+=`<button class="ci" onclick="api.openTerminal('${esc(isDir?path:ct().path)}');hideCtx()">🖥️ Terminal Here</button>`;
 h+='<div class="csp"></div>';
 h+=`<button class="ci" onclick="api.clipSet({paths:['${esc(path)}'],action:'cut'});hideCtx()">✂️ Cut</button>`;
