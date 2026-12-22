@@ -6,6 +6,13 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.12.1 — Rotate and save
+
+- [ ] In the viewer, press R (turn) then Ctrl+S: a copy `<name>-edited.<ext>` is saved turned, and shown; the original is unchanged.
+- [ ] In the viewer with no turn, Ctrl+S says "Nothing to save yet".
+- [ ] In edit mode, R (or ⟳ Rotate) turns the picture; crops and shapes already drawn turn with it; Ctrl+Z undoes one quarter turn, Ctrl+Y redoes it.
+- [ ] R, then E, then Ctrl+S with nothing else: saves the turned copy (no "Nothing to save yet").
+
 ## v1.12.0 — Edit mode in Fluent Photos (crop, filled shapes, undo, Save copy)
 Press **E** (or ✎) on a picture. The bar swaps to the edit tools; the original is never changed.
 - [ ] Crop (C): drag a box → it shows its size in pixels; Enter (or ✓) crops; drag again to crop more.
