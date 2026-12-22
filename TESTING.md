@@ -6,6 +6,12 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.15.0 — Wallpaper with several pictures
+
+- [ ] Explorer: select 2–6 pictures (Ctrl+click), right-click one → "Set N pictures as wallpaper": all of them, in list order.
+- [ ] "Pick more to go beside it" (square/portrait question), "🧩 Wallpaper with several pictures…" (right-click) or Shift+W in Photos: every click adds a picture; the bar counts them; "Set wallpaper (N)" or Enter sets it; "Undo last" removes the last; a picture already in it is refused; 6 is the most.
+- [ ] Layout: 1–3 rows; wide pictures get wider spaces; little is cut off. `node --test wall-layout.test.js`.
+
 ## v1.14.0 — Go to source
 
 - [ ] Right-click a picture that a downloader recorded in `~/.local/share/image-sources/sources.jsonl` → 🔗 Go to source opens its post/page in the default browser.

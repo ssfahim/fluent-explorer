@@ -986,11 +986,14 @@ function fillCtx(items){const m=document.getElementById('ctx');m.replaceChildren
   m.style.display='block';return m}
 function showCtx(ev,path,isDir,isImage,isVideo){ev.preventDefault();ev.stopPropagation();
 const termDir=isDir?path:ct().path;
+const t0=ct(), selImgs=t0?t0.filtered.filter(e=>e.isImage&&t0.sel.has(e.name)).map(e=>e.path):[]; // in list order
 const m=fillCtx([
   ['📂 Open',()=>{openItem(path,isDir,isImage);hideCtx()}],
   isDir&&['📑 Open in New Tab',()=>{addTab(path);hideCtx()}],
   isImage&&['🖼️ View in Photos',()=>{openItem(path,false,true);hideCtx()}],
+  isImage&&selImgs.length>=2&&selImgs.includes(path)&&[`🖥️ Set ${selImgs.length} pictures as wallpaper`,()=>{hideCtx();Wall.setMany(selImgs)}],
   isImage&&['🖥️ Set as wallpaper',()=>{hideCtx();Wall.set(path)}],
+  isImage&&['🧩 Wallpaper with several pictures…',()=>{hideCtx();Wall.startWith(path)}],
   isImage&&['🔗 Go to source',()=>{hideCtx();openSource(path)}],
   ['🖥️ Terminal Here',()=>{api.openTerminal(termDir);hideCtx()}],
   '-',

@@ -1097,7 +1097,9 @@ const WALL_DIR = path.join(HOME, '.local/share/fluent-explorer/wallpapers');
 const WALL_KEEP = 5;            // older composed pictures are removed; only files named by us
 const WALL_FILLS = 1.2;         // width/height at or above this fills a wide screen on its own
 const WALL_RE = /^wall-\d+\.jpg$/;
-let wallFirst = null;           // the picture waiting for a second one to go beside it
+const WALL_MAX = 6;             // pictures on one wallpaper
+const { wallLayout } = require('./wall-layout');
+let wallPicks = [];             // pictures picked so far for a shared wallpaper, in order
 
 function wallPath(p) {
   const fp = typeof p === 'string' ? normPath(p) : '';
@@ -1123,11 +1125,14 @@ function wallScreen() {
 async function wallCompose(paths) {
   const { W, H } = wallScreen(), black = { r: 0, g: 0, b: 0 };
   let img;
-  if (paths.length === 2) {
-    const lw = Math.floor(W / 2), rw = W - lw;
-    const half = async (fp, w) => (await wallInput(fp)).resize(w, H, { fit: 'cover', position: sharp.strategy.attention }).toBuffer();
-    const [a, b] = await Promise.all([half(paths[0], lw), half(paths[1], rw)]);
-    img = sharp({ create: { width: W, height: H, channels: 3, background: black } }).composite([{ input: a, left: 0, top: 0 }, { input: b, left: lw, top: 0 }]);
+  if (paths.length >= 2) {
+    const dims = await Promise.all(paths.map(wallDims));
+    const cells = wallLayout(dims.map(d => d.w / d.h), W, H);
+    const parts = await Promise.all(paths.map(async (fp, i) => ({
+      input: await (await wallInput(fp)).resize(cells[i].w, cells[i].h, { fit: 'cover', position: sharp.strategy.attention }).toBuffer(),
+      left: cells[i].x, top: cells[i].y,
+    })));
+    img = sharp({ create: { width: W, height: H, channels: 3, background: black } }).composite(parts);
   } else {
     const { w, h } = await wallDims(paths[0]);
     const fit = w / h >= WALL_FILLS ? 'cover' : 'contain';
@@ -1161,8 +1166,11 @@ async function wallSet(paths) {
     return { ok: 1 };
   } catch (e) { dbg({ event: 'wallpaper_fail', error: e.message }); return { ok: 0, error: e.message }; }
 }
+function wallState() {
+  return wallPicks.length ? { count: wallPicks.length, max: WALL_MAX, name: path.basename(wallPicks[wallPicks.length - 1]) } : null;
+}
 function wallBroadcast() {
-  const st = wallFirst ? { name: path.basename(wallFirst) } : null;
+  const st = wallState();
   for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send('wall:picking', st); } catch {} }
 }
 ipcMain.handle('wall:inspect', async (_, p) => {
@@ -1170,14 +1178,30 @@ ipcMain.handle('wall:inspect', async (_, p) => {
   catch (e) { return { ok: 0, error: e.message }; }
 });
 ipcMain.handle('wall:set', (_, p) => { try { return wallSet([wallPath(p)]); } catch (e) { return { ok: 0, error: e.message }; } });
-ipcMain.handle('wall:pickStart', (_, p) => { try { wallFirst = wallPath(p); wallBroadcast(); return { ok: 1 }; } catch (e) { return { ok: 0, error: e.message }; } });
-ipcMain.handle('wall:pickCancel', () => { wallFirst = null; wallBroadcast(); return { ok: 1 }; });
-ipcMain.handle('wall:pickState', () => wallFirst ? { name: path.basename(wallFirst) } : null);
-ipcMain.handle('wall:pickSecond', async (_, p) => {
-  if (!wallFirst) return { ok: 0, error: 'nothing is waiting for a second picture' };
-  let second; try { second = wallPath(p); } catch (e) { return { ok: 0, error: e.message }; }
-  const first = wallFirst; wallFirst = null; wallBroadcast();
-  return wallSet([first, second]);
+ipcMain.handle('wall:pickStart', (_, p) => { try { wallPicks = [wallPath(p)]; wallBroadcast(); return { ok: 1 }; } catch (e) { return { ok: 0, error: e.message }; } });
+ipcMain.handle('wall:pickCancel', () => { wallPicks = []; wallBroadcast(); return { ok: 1 }; });
+ipcMain.handle('wall:pickState', () => wallState());
+// Add a picture to the shared wallpaper. A picture already in it, or one past the limit, is refused.
+ipcMain.handle('wall:pickAdd', (_, p) => {
+  if (!wallPicks.length) return { ok: 0, error: 'nothing is being picked' };
+  let fp; try { fp = wallPath(p); } catch (e) { return { ok: 0, error: e.message }; }
+  if (wallPicks.includes(fp)) return { ok: 0, error: 'that picture is already in it' };
+  if (wallPicks.length >= WALL_MAX) return { ok: 0, error: `up to ${WALL_MAX} pictures` };
+  wallPicks.push(fp); wallBroadcast(); return { ok: 1, count: wallPicks.length };
+});
+ipcMain.handle('wall:pickUndo', () => { wallPicks.pop(); wallBroadcast(); return { ok: 1, count: wallPicks.length }; });
+ipcMain.handle('wall:pickDone', async () => {
+  if (wallPicks.length < 2) return { ok: 0, error: 'pick at least one more picture' };
+  const picks = wallPicks; wallPicks = []; wallBroadcast();
+  return wallSet(picks);
+});
+// Several pictures at once (Explorer's selection), in the order given.
+ipcMain.handle('wall:setMany', (_, list) => {
+  try {
+    const fps = [...new Set((Array.isArray(list) ? list : []).map(wallPath))];
+    if (fps.length < 2 || fps.length > WALL_MAX) return { ok: 0, error: `pick 2 to ${WALL_MAX} pictures` };
+    return wallSet(fps);
+  } catch (e) { return { ok: 0, error: e.message }; }
 });
 
 // ══════════════ GO TO SOURCE ══════════════

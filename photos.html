@@ -328,7 +328,7 @@ function buildDOM(){
         <div class="vsep"></div>
         <button class="vb" title="Rotate (R)" onclick="rotate()">↻</button>
         <button class="vb" title="Edit: crop and shapes (E)" onclick="enterEdit()">✎</button>
-        <button class="vb" title="Set as wallpaper (W)" onclick="Wall.set(images[vi]&&images[vi].path)">🖥</button>
+        <button class="vb" title="Set as wallpaper (W) · several pictures: Shift+W" onclick="Wall.set(images[vi]&&images[vi].path)">🖥</button>
         <button class="vb" title="Go to source: the post or page it was saved from" onclick="openSource(images[vi]&&images[vi].path)">🔗</button>
         <button class="vb" title="Delete (Del)" onclick="askDelete()">🗑</button>
         <button class="vb" id="infoBtn" title="Info (I)" onclick="infoOn=!infoOn;updUI()">ⓘ</button>
@@ -913,7 +913,7 @@ document.addEventListener('keydown', e => {
     else if(e.key==='0'){ resetZoom(); }
     else if(e.key==='f'||e.key==='F'){ toggleFilm(); }
     else if(e.key==='e'||e.key==='E'){ enterEdit(); }
-    else if((e.key==='w'||e.key==='W')&&!e.ctrlKey&&!e.metaKey){ Wall.set(images[vi]&&images[vi].path); }
+    else if((e.key==='w'||e.key==='W')&&!e.ctrlKey&&!e.metaKey){ const p=images[vi]&&images[vi].path; if(e.shiftKey) Wall.startWith(p); else Wall.set(p); }
     else if(e.key==='i'||e.key==='I'){ infoOn=!infoOn; updUI(); }
     else if(e.key==='Delete'){ e.preventDefault(); askDelete(); }
     else if(e.key==='F11'){ e.preventDefault(); toggleFullScreen(); }
