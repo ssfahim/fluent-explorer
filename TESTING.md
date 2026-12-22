@@ -6,6 +6,15 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.13.0 — Set as wallpaper
+
+- [ ] Explorer: right-click a wide (landscape) picture → 🖥️ Set as wallpaper: set straight away, fills the screen.
+- [ ] A square or portrait picture asks first. "Use it alone" puts the whole picture in the middle on black.
+- [ ] "Pick another to go beside it": every Fluent window shows "Click the picture to put beside …". A click on a picture in Explorer, a gallery tile in Photos, or "Use the one shown" in Photos sets both, side by side.
+- [ ] Esc (or Cancel) closes the question or ends the pick in every window. Enter in the question presses the focused button and does not open the selected file.
+- [ ] Photos: 🖥 button and W do the same for the picture shown.
+- [ ] Only the last 5 composed pictures are kept in ~/.local/share/fluent-explorer/wallpapers.
+
 ## v1.12.1 — Rotate and save
 
 - [ ] In the viewer, press R (turn) then Ctrl+S: a copy `<name>-edited.<ext>` is saved turned, and shown; the original is unchanged.

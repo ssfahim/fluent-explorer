@@ -118,6 +118,7 @@ body.fs .titlebar{display:none}
 <div id="modals"></div>
 <div id="rubberband"></div>
 
+<script src="wallpaper-ui.js"></script>
 <script>
 function natCmp(a,b){return a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'})}
 
@@ -672,6 +673,7 @@ async function flushThumbs(pane){
 function sel(ev,name){
   const pane=focusedPane(),t=tabOfPane(pane);if(!t)return;
   const idx=t.filtered.findIndex(e=>e.name===name);
+  if(window.Wall&&Wall.picking()&&t.filtered[idx]&&t.filtered[idx].isImage){Wall.pick(t.filtered[idx].path);return} // the second wallpaper picture
   if(ev.ctrlKey){t.sel.has(name)?t.sel.delete(name):t.sel.add(name); t.cursor=idx; t.anchor=idx;}
   else if(ev.shiftKey){const names=t.filtered.map(e=>e.name),last=[...t.sel].pop();if(last){const a=names.indexOf(last),b=names.indexOf(name),[lo,hi]=a<b?[a,b]:[b,a];for(let i=lo;i<=hi;i++)t.sel.add(names[i])}else t.sel.add(name); t.cursor=idx;}
   else { t.sel=new Set([name]); t.cursor=idx; t.anchor=idx; }
@@ -975,6 +977,7 @@ function showCtx(ev,path,isDir,isImage,isVideo){ev.preventDefault();ev.stopPropa
 h+=`<button class="ci" onclick="openItem('${esc(path)}',${isDir},${isImage});hideCtx()">📂 Open</button>`;
 if(isDir)h+=`<button class="ci" onclick="addTab('${esc(path)}');hideCtx()">📑 Open in New Tab</button>`;
 if(isImage)h+=`<button class="ci" onclick="openItem('${esc(path)}',false,true);hideCtx()">🖼️ View in Photos</button>`;
+if(isImage)h+=`<button class="ci" onclick="hideCtx();Wall.set('${esc(path)}')">🖥️ Set as wallpaper</button>`;
 h+=`<button class="ci" onclick="api.openTerminal('${esc(isDir?path:ct().path)}');hideCtx()">🖥️ Terminal Here</button>`;
 h+='<div class="csp"></div>';
 h+=`<button class="ci" onclick="api.clipSet({paths:['${esc(path)}'],action:'cut'});hideCtx()">✂️ Cut</button>`;
