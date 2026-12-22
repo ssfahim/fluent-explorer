@@ -2,7 +2,7 @@
 // This is the single biggest win for browsing slow SMB/network folders (stat = network round-trip).
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '64';
 
-const { app, BrowserWindow, ipcMain, shell, dialog, protocol, net, nativeImage, clipboard, Menu, crashReporter } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, protocol, net, nativeImage, clipboard, Menu, crashReporter, screen } = require('electron');
 
 // Capture native crashes (renderer/GPU/utility) as local minidumps. NOTE: a Linux OOM-killer
 // SIGKILL of the whole process is uncatchable and produces no dump — that's why "force-quit, no
@@ -27,7 +27,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const { pathToFileURL, fileURLToPath } = require('url');
-const { exec, spawn, execSync, execFileSync } = require('child_process');
+const { exec, execFile, spawn, execSync, execFileSync } = require('child_process');
 
 // ── Linux desktop clipboard interop helpers (Nemo/Nautilus/Thunar) ──
 const IS_WAYLAND = process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY;
@@ -1087,6 +1087,97 @@ ipcMain.on('session:saveSync', (e, data) => {
 });
 ipcMain.handle('session:load', async () => {
   try { return JSON.parse(await fs.promises.readFile(cfgFile('session'), 'utf8')); } catch { return null; }
+});
+
+// ══════════════ WALLPAPER ══════════════
+// The desktop gets ONE picture the size of the screen, composed here: a wide picture cropped
+// to fill, a narrow one alone in the middle on black, or two side by side. The desktop's own
+// fit setting is left alone (an exact-size picture looks the same under every one of them).
+const WALL_DIR = path.join(HOME, '.local/share/fluent-explorer/wallpapers');
+const WALL_KEEP = 5;            // older composed pictures are removed; only files named by us
+const WALL_FILLS = 1.2;         // width/height at or above this fills a wide screen on its own
+const WALL_RE = /^wall-\d+\.jpg$/;
+let wallFirst = null;           // the picture waiting for a second one to go beside it
+
+function wallPath(p) {
+  const fp = typeof p === 'string' ? normPath(p) : '';
+  if (!fp || !path.isAbsolute(fp) || !IMG_EXT.has(path.extname(fp).toLowerCase().slice(1))) throw new Error('not a picture');
+  return fp;
+}
+// The picture upright (EXIF honoured) as a sharp pipeline; nativeImage when sharp can't read it.
+async function wallInput(fp) {
+  await fs.promises.access(fp);
+  if (sharp) { try { const m = await sharp(fp).metadata(); if (m.width) return sharp(fp, { failOn: 'none', limitInputPixels: 1e9 }).rotate(); } catch {} }
+  const ni = nativeImage.createFromPath(fp);
+  if (ni.isEmpty() || !sharp) throw new Error('this picture can’t be read');
+  return sharp(ni.toPNG());
+}
+async function wallDims(fp) {
+  const { info } = await (await wallInput(fp)).resize(64, 64, { fit: 'inside' }).toBuffer({ resolveWithObject: true });
+  return { w: info.width, h: info.height }; // aspect is all that is needed, and this is upright
+}
+function wallScreen() {
+  const d = screen.getPrimaryDisplay();
+  return { W: Math.round(d.size.width * d.scaleFactor), H: Math.round(d.size.height * d.scaleFactor) };
+}
+async function wallCompose(paths) {
+  const { W, H } = wallScreen(), black = { r: 0, g: 0, b: 0 };
+  let img;
+  if (paths.length === 2) {
+    const lw = Math.floor(W / 2), rw = W - lw;
+    const half = async (fp, w) => (await wallInput(fp)).resize(w, H, { fit: 'cover', position: sharp.strategy.attention }).toBuffer();
+    const [a, b] = await Promise.all([half(paths[0], lw), half(paths[1], rw)]);
+    img = sharp({ create: { width: W, height: H, channels: 3, background: black } }).composite([{ input: a, left: 0, top: 0 }, { input: b, left: lw, top: 0 }]);
+  } else {
+    const { w, h } = await wallDims(paths[0]);
+    const fit = w / h >= WALL_FILLS ? 'cover' : 'contain';
+    img = (await wallInput(paths[0])).resize(W, H, { fit, background: black }).flatten({ background: black });
+  }
+  await fs.promises.mkdir(WALL_DIR, { recursive: true });
+  const out = path.join(WALL_DIR, `wall-${Date.now()}.jpg`); // a new name each time: the desktop caches by name
+  await img.jpeg({ quality: 92 }).toFile(out);
+  return out;
+}
+function gset(args) {
+  return new Promise((res, rej) => execFile('gsettings', args, { timeout: 8000 }, (e, out) => e ? rej(e) : res(String(out).trim())));
+}
+async function wallApply(file) {
+  const uri = pathToFileURL(file).href;
+  let schema = 'org.cinnamon.desktop.background';
+  try { await gset(['get', schema, 'picture-uri']); } catch { schema = 'org.gnome.desktop.background'; }
+  await gset(['set', schema, 'picture-uri', uri]);
+  if (schema === 'org.gnome.desktop.background') { try { await gset(['set', schema, 'picture-uri-dark', uri]); } catch {} }
+  try { if ((await gset(['get', schema, 'picture-options'])).replace(/'/g, '') === 'none') await gset(['set', schema, 'picture-options', 'zoom']); } catch {}
+  try { // keep the last few; never touch a file we did not name
+    const ours = (await fs.promises.readdir(WALL_DIR)).filter(n => WALL_RE.test(n)).sort();
+    for (const n of ours.slice(0, Math.max(0, ours.length - WALL_KEEP))) if (path.join(WALL_DIR, n) !== file) await fs.promises.unlink(path.join(WALL_DIR, n));
+  } catch {}
+}
+async function wallSet(paths) {
+  try {
+    const file = await wallCompose(paths.map(wallPath));
+    await wallApply(file);
+    dbg({ event: 'wallpaper_set', count: paths.length });
+    return { ok: 1 };
+  } catch (e) { dbg({ event: 'wallpaper_fail', error: e.message }); return { ok: 0, error: e.message }; }
+}
+function wallBroadcast() {
+  const st = wallFirst ? { name: path.basename(wallFirst) } : null;
+  for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send('wall:picking', st); } catch {} }
+}
+ipcMain.handle('wall:inspect', async (_, p) => {
+  try { const { w, h } = await wallDims(wallPath(p)); return { ok: 1, w, h, fills: w / h >= WALL_FILLS }; }
+  catch (e) { return { ok: 0, error: e.message }; }
+});
+ipcMain.handle('wall:set', (_, p) => { try { return wallSet([wallPath(p)]); } catch (e) { return { ok: 0, error: e.message }; } });
+ipcMain.handle('wall:pickStart', (_, p) => { try { wallFirst = wallPath(p); wallBroadcast(); return { ok: 1 }; } catch (e) { return { ok: 0, error: e.message }; } });
+ipcMain.handle('wall:pickCancel', () => { wallFirst = null; wallBroadcast(); return { ok: 1 }; });
+ipcMain.handle('wall:pickState', () => wallFirst ? { name: path.basename(wallFirst) } : null);
+ipcMain.handle('wall:pickSecond', async (_, p) => {
+  if (!wallFirst) return { ok: 0, error: 'nothing is waiting for a second picture' };
+  let second; try { second = wallPath(p); } catch (e) { return { ok: 0, error: e.message }; }
+  const first = wallFirst; wallFirst = null; wallBroadcast();
+  return wallSet([first, second]);
 });
 
 // ══════════════ SMB / NETWORK SHARES (Windows "Map Network Drive"-style) ══════════════

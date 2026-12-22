@@ -88,6 +88,7 @@ body.fs .wb{display:none}
   <div class="viewer" id="viewer"></div>
   <div class="dropzone" id="dropzone">Drop image here to add to folder</div>
 </div>
+<script src="wallpaper-ui.js"></script>
 <script>
 let mode='gallery', images=[], vi=0, zoom=1, infoOn=false, curFolder='';
 let vcanvas=null, vctx=null, gifImg=null, liveBM=null, preloaded={}, thumbUrls={};
@@ -184,7 +185,8 @@ function renderGallery(){
   loadGalThumbs();
 }
 // One listener each for every tile (open on click, drag the file out).
-document.getElementById('gallery').addEventListener('click', e => { const t=e.target.closest('.git'); if(t) showViewer(Number(t.dataset.i)); });
+document.getElementById('gallery').addEventListener('click', e => { const t=e.target.closest('.git'); if(!t) return; const im=images[Number(t.dataset.i)]; if(window.Wall&&Wall.picking()&&im){ Wall.pick(im.path); return; } showViewer(Number(t.dataset.i)); });
+window.wallCurrent = () => (mode==='viewer' && !ed && images[vi]) ? images[vi].path : null; // for the wallpaper pick bar
 document.getElementById('gallery').addEventListener('dragstart', e => { const t=e.target.closest('.git'); if(t && images[t.dataset.i]) startNativeDrag(e, images[t.dataset.i].path); });
 
 let galReqId=0;
@@ -326,6 +328,7 @@ function buildDOM(){
         <div class="vsep"></div>
         <button class="vb" title="Rotate (R)" onclick="rotate()">↻</button>
         <button class="vb" title="Edit: crop and shapes (E)" onclick="enterEdit()">✎</button>
+        <button class="vb" title="Set as wallpaper (W)" onclick="Wall.set(images[vi]&&images[vi].path)">🖥</button>
         <button class="vb" title="Delete (Del)" onclick="askDelete()">🗑</button>
         <button class="vb" id="infoBtn" title="Info (I)" onclick="infoOn=!infoOn;updUI()">ⓘ</button>
         <button class="vb${filmOn?' act':''}" id="filmBtn" title="Filmstrip (F)" onclick="toggleFilm()">▤</button>
@@ -909,6 +912,7 @@ document.addEventListener('keydown', e => {
     else if(e.key==='0'){ resetZoom(); }
     else if(e.key==='f'||e.key==='F'){ toggleFilm(); }
     else if(e.key==='e'||e.key==='E'){ enterEdit(); }
+    else if((e.key==='w'||e.key==='W')&&!e.ctrlKey&&!e.metaKey){ Wall.set(images[vi]&&images[vi].path); }
     else if(e.key==='i'||e.key==='I'){ infoOn=!infoOn; updUI(); }
     else if(e.key==='Delete'){ e.preventDefault(); askDelete(); }
     else if(e.key==='F11'){ e.preventDefault(); toggleFullScreen(); }

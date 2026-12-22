@@ -1,0 +1,88 @@
+// Set as wallpaper — shared by the Explorer and Photos windows.
+// A wide picture is set straight away. A square or portrait one asks first: use it alone (in the
+// middle, on black) or pick a second picture to go beside it. The pick happens in ANY Fluent
+// window: the main process holds the waiting picture and tells every window, so each shows the bar.
+(() => {
+  const css = `
+.wall-q,.wall-bar,.wall-note{position:fixed;left:50%;transform:translateX(-50%);z-index:9999;font:13px 'Segoe UI Variable','Segoe UI',Ubuntu,'Noto Sans',system-ui,sans-serif;color:#fff;background:rgba(32,32,32,.97);border:1px solid rgba(255,255,255,.12);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.wall-q{top:50%;transform:translate(-50%,-50%);padding:18px 20px;max-width:440px}
+.wall-q p{margin:0 0 14px;line-height:1.45}.wall-q .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.wall-bar{bottom:28px;display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px}
+.wall-note{bottom:28px;padding:9px 16px;pointer-events:none}
+.wall-q button,.wall-bar button{height:30px;padding:0 14px;border-radius:6px;border:0;color:#fff;background:rgba(255,255,255,.1);cursor:pointer;font:inherit}
+.wall-q button:hover,.wall-bar button:hover{background:rgba(255,255,255,.18)}
+.wall-q button.go,.wall-bar button.go{background:#0078d4}.wall-q button.go:hover,.wall-bar button.go:hover{background:#1484da}`;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  let picking = null; // {name} while a first picture waits for its partner
+  let noteTmr = 0;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (text, cls, fn) => { const b = el('button', cls, text); b.onclick = fn; return b; };
+
+  function note(text) {
+    document.querySelectorAll('.wall-note').forEach(n => n.remove());
+    const n = el('div', 'wall-note', text); document.body.appendChild(n);
+    clearTimeout(noteTmr); noteTmr = setTimeout(() => n.remove(), 3500);
+  }
+  const closeQ = () => document.querySelectorAll('.wall-q').forEach(q => q.remove());
+  async function apply(promise, done) {
+    note('Setting the wallpaper…');
+    const r = await promise;
+    note(r && r.ok ? done : 'Couldn’t set the wallpaper: ' + ((r && r.error) || 'unknown error'));
+  }
+
+  // Ask before a picture that won't fill a wide screen. Esc closes, Enter = use it alone.
+  function ask(path, shape) {
+    closeQ();
+    const q = el('div', 'wall-q');
+    q.appendChild(el('p', null, `This picture is ${shape}, so on its own it won’t fill your screen. Use it alone, or pick another picture to put beside it?`));
+    const row = el('div', 'row');
+    row.append(
+      btn('Cancel', '', closeQ),
+      btn('Use it alone', '', () => { closeQ(); apply(api.wallSet(path), 'Wallpaper set'); }),
+      btn('Pick another to go beside it', 'go', async () => { closeQ(); const r = await api.wallPickStart(path); if (!r || !r.ok) note('Couldn’t start: ' + ((r && r.error) || 'unknown error')); })
+    );
+    q.appendChild(row); document.body.appendChild(q);
+    row.lastChild.focus();
+  }
+
+  async function set(path) {
+    if (!path) return;
+    const i = await api.wallInspect(path);
+    if (!i || !i.ok) { note('Can’t use this picture: ' + ((i && i.error) || 'unreadable')); return; }
+    if (i.fills) { apply(api.wallSet(path), 'Wallpaper set'); return; }
+    ask(path, i.w === i.h || Math.abs(i.w - i.h) / Math.max(i.w, i.h) < 0.05 ? 'square' : i.w > i.h ? 'not wide enough' : 'portrait');
+  }
+
+  function showBar() {
+    document.querySelectorAll('.wall-bar').forEach(b => b.remove());
+    if (!picking) return;
+    const bar = el('div', 'wall-bar');
+    bar.appendChild(el('span', null, 'Click the picture to put beside ' + picking.name));
+    if (typeof window.wallCurrent === 'function') // Photos: the picture on screen
+      bar.appendChild(btn('Use the one shown', 'go', () => { const c = window.wallCurrent(); if (c) pick(c); else note('Open a picture first, or click one in the gallery'); }));
+    bar.appendChild(btn('Cancel', '', () => api.wallPickCancel()));
+    document.body.appendChild(bar);
+  }
+  async function pick(path) {
+    if (!picking || !path) return false;
+    apply(api.wallPickSecond(path), 'Wallpaper set: two pictures side by side');
+    return true;
+  }
+
+  api.onWallPicking(s => { picking = s; showBar(); });
+  api.wallPickState().then(s => { picking = s; showBar(); }); // a window opened while picking
+  // Esc answers the question or ends the pick before the window's own keys see it.
+  // While the question is open it owns the keyboard (Enter must not also open the selected file).
+  document.addEventListener('keydown', e => {
+    const q = document.querySelector('.wall-q');
+    if (q) {
+      if (e.key === 'Tab') return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (e.key === 'Escape') closeQ();
+      else if (e.key === 'Enter') { const f = q.contains(document.activeElement) ? document.activeElement : q.querySelector('.go'); f && f.click(); }
+    } else if (picking && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); api.wallPickCancel(); }
+  }, true);
+
+  window.Wall = { set, pick, picking: () => !!picking, refreshBar: showBar };
+})();

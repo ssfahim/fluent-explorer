@@ -109,6 +109,9 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   colour, undo/redo, then **Save copy** writes `<name>-edited.<ext>` next to the original (which is
   never touched). Full resolution. **R** turns the picture (in edit mode too); **Ctrl+S** in the
   viewer saves a turned picture as a copy straight away.
+- **Set as wallpaper.** Right-click a picture (or 🖥 / **W** in Photos). A wide picture is set
+  straight away. A square or portrait one asks: use it alone (in the middle, on black) or pick a
+  second picture, by clicking it in any Fluent window, to put beside it.
 - **Explorer type-ahead.** Start typing a filename to jump to it (Windows Explorer behaviour).
 - **Home-PC GPU acceleration.** Image rasterization is offloaded to the GPU (enabled even on
   Chromium-blocklisted Linux GPUs) for smoother rendering and lower CPU. If a flaky driver causes

@@ -87,4 +87,11 @@ contextBridge.exposeInMainWorld('api', {
   pendingReveal: () => ipcRenderer.invoke('fx:pendingReveal'),
   // Photos: switch the open viewer to another picture (`--photos-reuse`).
   onPhotosShow: cb => ipcRenderer.on('photos:show', (_, m) => cb(m)),
+  wallInspect: p => ipcRenderer.invoke('wall:inspect', p),
+  wallSet: p => ipcRenderer.invoke('wall:set', p),
+  wallPickStart: p => ipcRenderer.invoke('wall:pickStart', p),
+  wallPickCancel: () => ipcRenderer.invoke('wall:pickCancel'),
+  wallPickState: () => ipcRenderer.invoke('wall:pickState'),
+  wallPickSecond: p => ipcRenderer.invoke('wall:pickSecond', p),
+  onWallPicking: cb => ipcRenderer.on('wall:picking', (_, st) => cb(st)),
 });
