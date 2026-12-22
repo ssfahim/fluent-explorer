@@ -101,7 +101,8 @@
       if (e.key === 'Escape') closeQ();
       else if (e.key === 'Enter') { const f = q.contains(document.activeElement) ? document.activeElement : q.querySelector('.go'); f && f.click(); }
     } else if (picking && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); api.wallPickCancel(); }
-    else if (picking && e.key === 'Enter' && !document.querySelector('#cbar,#dbar')) { e.preventDefault(); e.stopImmediatePropagation(); done(); }
+    // A focused button or text field keeps its own Enter.
+    else if (picking && e.key === 'Enter' && !document.querySelector('#cbar,#dbar') && !(e.target.closest && e.target.closest('button,input,textarea,select,[contenteditable]'))) { e.preventDefault(); e.stopImmediatePropagation(); done(); }
   }, true);
 
   window.Wall = { set, setMany, startWith, pick, picking: () => !!picking, refreshBar: showBar };
