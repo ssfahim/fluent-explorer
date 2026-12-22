@@ -6,6 +6,14 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+## v1.17.0 — Drag pictures into place on the wallpaper
+
+- [ ] Preview of 2+ pictures (or one wide picture): hovering a picture that is cut off outlines it; dragging it moves the picture inside its space and stops at its edges.
+- [ ] Set wallpaper: the desktop shows each picture exactly where it was dragged. Pictures not dragged keep the automatic choice.
+- [ ] Shuffle after a drag: each dragged picture keeps its place inside whichever space it lands in.
+- [ ] One narrow picture alone (centred on black) has nothing to drag and no "Drag" hint.
+- [ ] `NODE_PATH=~/.local/share/win-explorer/node_modules node --test wall-worker.test.js wall-layout.test.js`.
+
 ## v1.16.0 — Wallpaper preview and shuffle
 
 - [ ] Every way of setting a wallpaper (one wide picture, "Use it alone", picked pictures, an Explorer selection) first shows the finished wallpaper; the desktop does not change until Set wallpaper (or Enter).

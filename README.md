@@ -115,6 +115,7 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   share one wallpaper: keep clicking, or select several in Explorer and right-click → "Set N
   pictures as wallpaper". They are laid out in 1–3 rows, each picture's width following its shape,
   so as little as possible is cut off. The finished wallpaper is shown first: Set it, Shuffle the order, or Cancel.
+  Drag a picture in the preview to choose which part of it shows in its space.
 - **Go to source.** Right-click a picture (or 🔗 in Photos) to open the page it was saved from,
   when the tool that saved it wrote a line to `~/.local/share/image-sources/sources.jsonl`
   (`{"sha256": "<hex of the file>", "url": "https://..."}`, one per line, later lines win).
