@@ -36,4 +36,13 @@ function wallLayout(aspects, W, H, maxRows = 3) {
   return best ? best.cells : [];
 }
 
-module.exports = { wallLayout, compositions };
+// The preview's pictures after the user reordered them or crossed some out: only pictures
+// already in it, each once, at least one. Anything else (null) is refused.
+function wallOrder(current, list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  const have = new Set(current), seen = new Set();
+  for (const p of list) { if (typeof p !== 'string' || !have.has(p) || seen.has(p)) return null; seen.add(p); }
+  return list.slice();
+}
+
+module.exports = { wallLayout, compositions, wallOrder };

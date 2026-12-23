@@ -117,6 +117,8 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   so as little as possible is cut off. The finished wallpaper is shown first: Set it, Shuffle the order, or Cancel.
   Drag a picture in the preview to choose which part of it shows in its space; scroll on it (or
   hover and use + −) to zoom in, or out until the whole picture shows on black.
+  The pictures are also listed small under the preview: drag one along the row to change the
+  order, or × to leave it out.
 - **Recent wallpapers.** 🖥️ Wallpapers in the Explorer toolbar (🗂 in Photos) lists every wallpaper
   you have set, newest use first. Click one to set it again; ✎ reopens it as a preview to drag or
   shuffle its pictures; 🗑 moves it to the Trash. They live in `~/.local/share/fluent-explorer/wallpapers`.
