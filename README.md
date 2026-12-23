@@ -111,11 +111,12 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   viewer saves a turned picture as a copy straight away.
 - **Set as wallpaper.** Right-click a picture (or 🖥 / **W** in Photos). A wide picture is set
   straight away. A square or portrait one asks: use it alone (in the middle, on black) or pick a
-  second picture, by clicking it in any Fluent window, to put beside it. Up to 6 pictures can
+  second picture, by clicking it in any Fluent window, to put beside it. Up to 10 pictures can
   share one wallpaper: keep clicking, or select several in Explorer and right-click → "Set N
   pictures as wallpaper". They are laid out in 1–3 rows, each picture's width following its shape,
   so as little as possible is cut off. The finished wallpaper is shown first: Set it, Shuffle the order, or Cancel.
-  Drag a picture in the preview to choose which part of it shows in its space.
+  Drag a picture in the preview to choose which part of it shows in its space; scroll on it (or
+  hover and use + −) to zoom in, or out until the whole picture shows on black.
 - **Recent wallpapers.** 🖥️ Wallpapers in the Explorer toolbar (🗂 in Photos) lists every wallpaper
   you have set, newest use first. Click one to set it again; ✎ reopens it as a preview to drag or
   shuffle its pictures; 🗑 moves it to the Trash. They live in `~/.local/share/fluent-explorer/wallpapers`.
