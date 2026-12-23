@@ -30,6 +30,14 @@
 
 Before any manual round: `node check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.23.0 — Saved for later (one list for every wallpaper)
+
+- [ ] First start: pictures set aside on earlier wallpapers appear under "Saved for later".
+- [ ] Choose 14 pictures → 10 on the wallpaper, 4 saved. Drag a wallpaper picture down into Saved: it comes off and is saved. Drag a saved one up to a place in the row: it goes there. Click a saved one: on at the end; with 10 on: "10 is the most".
+- [ ] × on a saved one removes it from the list (the file stays). Right-click a picture (or a selection) in Explorer → "Save for a wallpaper later": saved, also with no editor open; the open editor shows it.
+- [ ] Set, then ＋ New wallpaper: every saved picture is still listed; after restarting Fluent too. saved.json is 0600.
+- [ ] A long saved list scrolls inside its box and loads thumbnails as they come into view.
+
 ## v1.22.0 — Floating wallpaper editor, add from Fluent; address-bar folder arrows; Ctrl+W in Photos
 
 - [ ] 🌄 Wallpapers → ＋ New wallpaper: an empty editor, folded, adding on; the bar says so in every window.
