@@ -33,3 +33,7 @@ test('order is kept: left to right, top to bottom', () => {
 test('six portraits are not squeezed into one row of slivers', () => {
   assert.ok(rows(wallLayout(Array(6).fill(P), W, H)) >= 2);
 });
+test('ten portraits go five over five', () => {
+  const c = wallLayout(Array(10).fill(P), W, H); tiles(c);
+  assert.deepStrictEqual([...new Set(c.map(x => x.y))].map(y => c.filter(x => x.y === y).length), [5, 5]);
+});

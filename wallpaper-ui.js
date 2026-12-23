@@ -16,6 +16,9 @@
 .wall-cell{position:absolute;overflow:hidden;cursor:grab;touch-action:none}.wall-cell:active{cursor:grabbing}
 .wall-cell:hover{outline:2px solid #0078d4;outline-offset:-2px;z-index:1}
 .wall-cell img{position:absolute;max-width:none;pointer-events:none;user-select:none}
+.wall-zoom{position:absolute;right:4px;bottom:4px;display:none;gap:3px}.wall-cell:hover .wall-zoom{display:flex}
+.wall-zoom button{width:24px;height:24px;padding:0;border-radius:5px;border:0;color:#fff;background:rgba(0,0,0,.7);cursor:pointer;font:15px/1 system-ui,sans-serif}
+.wall-zoom button:hover{background:#0078d4}
 .wall-rc{width:min(900px,88vw)}.wall-rc h3{margin:0 0 12px;font-size:15px;font-weight:600}
 .wall-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;max-height:60vh;overflow:auto;margin-bottom:14px;padding:2px}
 .wall-card{position:relative;border-radius:8px;overflow:hidden;background:#111;cursor:pointer;outline:2px solid transparent}
@@ -71,7 +74,7 @@
   function showBar() {
     document.querySelectorAll('.wall-bar').forEach(b => b.remove());
     if (!picking) return;
-    const bar = el('div', 'wall-bar'), n = picking.count || 1, max = picking.max || 6;
+    const bar = el('div', 'wall-bar'), n = picking.count || 1, max = picking.max || 10;
     bar.appendChild(el('span', null, n >= max
       ? `${n} picked (the most) — set it`
       : `${n} picked — click ${n < 2 ? 'a picture' : 'more pictures'} to add (up to ${max})`));
@@ -107,7 +110,7 @@
     const wrap = el('div', 'wall-stage'); wrap.appendChild(img);
     const n = cells(wrap, r);
     q.append(wrap, el('p', null, (r.count > 1 ? `Your wallpaper with ${r.count} pictures. Shuffle to try another order.` : 'Your wallpaper.')
-      + (n ? ` Drag ${r.count > 1 ? 'a picture' : 'it'} to choose which part shows.` : '')));
+      + (n ? ` Drag ${r.count > 1 ? 'a picture' : 'it'} to move it; scroll on it (or + −) to zoom in or out.` : '')));
     const row = el('div', 'row');
     row.append(btn('Cancel', '', cancelPreview));
     if (r.count > 1) row.append(btn('Shuffle', '', shuffle));
@@ -115,35 +118,58 @@
     q.appendChild(row); document.body.appendChild(q);
     row.lastChild.focus();
   }
-  // DRAG TO PLACE: each picture that is cut off gets a layer over its space in the preview,
-  // showing the same picture at the same place. Dragging moves the picture inside its space;
-  // where it ends up goes to Set and Shuffle as { path: { fx, fy } } (share of the cut-off part
-  // that is left/above). Sizes are in % of the preview, so it works at any preview size.
+  // DRAG AND ZOOM: each picture gets a layer over its space in the preview, showing the same
+  // picture at the same place. Dragging moves it inside its space; the wheel (or + −) zooms it,
+  // around the pointer, from "the whole picture shows" (black around it) to 4x. Where it ends
+  // up goes to Set and Shuffle as { path: { fx, fy, z } }. Sizes are in % of the preview.
+  const ZMAX = 4;
   let moved = {};
   function cells(wrap, r) {
     let n = 0;
     for (const c of r.cells || []) {
-      const sx = c.sw - c.w, sy = c.sh - c.h;
-      if ((sx < 2 && sy < 2) || !c.url) continue; // nothing cut off, or no copy to show: nothing to move
+      if (!c.url) continue; // no copy to show: the preview below stays, unmovable
       const cell = el('div', 'wall-cell'), pic = el('img');
       Object.assign(cell.style, { left: c.x / r.W * 100 + '%', top: c.y / r.H * 100 + '%', width: c.w / r.W * 100 + '%', height: c.h / r.H * 100 + '%' });
-      Object.assign(pic.style, { width: c.sw / c.w * 100 + '%', height: c.sh / c.h * 100 + '%' });
-      let L = c.left, T = c.top;
-      const put = () => { pic.style.left = -L / c.w * 100 + '%'; pic.style.top = -T / c.h * 100 + '%'; };
+      const zMin = Math.min(c.w / c.sw, c.h / c.sh);
+      let z = c.z || 1, X = -c.left, Y = -c.top; // picture's top-left inside its space, in wallpaper pixels
+      const clamp = (v, a, b) => Math.min(Math.max(a, b), Math.max(Math.min(a, b), v));
+      const put = () => {
+        const zw = c.sw * z, zh = c.sh * z;
+        X = clamp(X, 0, c.w - zw); Y = clamp(Y, 0, c.h - zh);
+        Object.assign(pic.style, { width: zw / c.w * 100 + '%', height: zh / c.h * 100 + '%', left: X / c.w * 100 + '%', top: Y / c.h * 100 + '%' });
+      };
+      const keep = () => {
+        const dx = c.w - c.sw * z, dy = c.h - c.sh * z;
+        moved[c.path] = { fx: Math.abs(dx) > 0.5 ? X / dx : 0.5, fy: Math.abs(dy) > 0.5 ? Y / dy : 0.5, z };
+      };
+      const zoomTo = (z2, mx = c.w / 2, my = c.h / 2) => { // mx/my: the point that stays put
+        z2 = Math.min(ZMAX, Math.max(zMin, z2)); if (Math.abs(z2 - z) < 1e-6) return;
+        X = mx - (mx - X) * z2 / z; Y = my - (my - Y) * z2 / z; z = z2; put(); keep();
+      };
       put();
       pic.alt = ''; pic.draggable = false;
-      pic.onerror = () => cell.remove(); // can't show it here: the preview below stays, unmovable
+      pic.onerror = () => cell.remove();
       pic.src = c.url; cell.appendChild(pic);
-      cell.title = 'Drag to choose which part of this picture shows';
+      cell.title = 'Drag to move this picture; scroll to zoom';
+      cell.onwheel = e => {
+        e.preventDefault();
+        const b = cell.getBoundingClientRect(), k = b.width / c.w;
+        zoomTo(z * Math.pow(1.0015, -e.deltaY), (e.clientX - b.left) / k, (e.clientY - b.top) / k);
+      };
+      const zb = el('div', 'wall-zoom');
+      for (const [t, f, tip] of [['−', 1 / 1.25, 'Zoom out'], ['+', 1.25, 'Zoom in']]) {
+        const b = btn(t, '', () => zoomTo(z * f)); b.title = tip;
+        b.onpointerdown = e => e.stopPropagation(); zb.appendChild(b);
+      }
+      cell.appendChild(zb);
       cell.onpointerdown = e => {
         if (e.button !== 0) return;
         e.preventDefault(); cell.setPointerCapture(e.pointerId);
-        const k = wrap.clientWidth / r.W, x0 = e.clientX, y0 = e.clientY, L0 = L, T0 = T;
-        const clamp = (v, hi) => Math.min(hi, Math.max(0, v));
-        cell.onpointermove = m => { L = clamp(L0 - (m.clientX - x0) / k, sx); T = clamp(T0 - (m.clientY - y0) / k, sy); put(); };
+        const k = wrap.clientWidth / r.W, x0 = e.clientX, y0 = e.clientY, X0 = X, Y0 = Y;
+        cell.onpointermove = m => { X = X0 + (m.clientX - x0) / k; Y = Y0 + (m.clientY - y0) / k; put(); };
         cell.onpointerup = cell.onpointercancel = () => {
           cell.onpointermove = cell.onpointerup = cell.onpointercancel = null;
-          if (L !== L0 || T !== T0) moved[c.path] = { fx: sx ? L / sx : 0.5, fy: sy ? T / sy : 0.5 };
+          if (X !== X0 || Y !== Y0) keep();
         };
       };
       wrap.appendChild(cell); n++;
@@ -177,7 +203,7 @@
   function setMany(paths) {
     const list = [...new Set(paths || [])];
     if (list.length < 2) return set(list[0]);
-    if (list.length > 6) { note('Pick up to 6 pictures for one wallpaper'); return; }
+    if (list.length > 10) { note('Pick up to 10 pictures for one wallpaper'); return; }
     preview(list);
   }
 

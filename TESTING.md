@@ -28,6 +28,13 @@
 - [ ] 2+ pictures: Shuffle (or S) shows the same pictures in another order (never the same order twice in a row).
 - [ ] Cancel (or Esc) changes nothing and leaves no preview file in ~/.local/share/fluent-explorer/wallpapers.
 
+## v1.19.0 — Up to 10 pictures, zoom each one
+
+- [ ] Select 10 portraits in Explorer → "Set 10 pictures as wallpaper": two rows of five. An 11th pick is refused.
+- [ ] Preview: scroll on a picture zooms it around the pointer; hover shows + −. Zoom out stops when the whole picture shows (black around it); zoom in stops at 4x.
+- [ ] Zoom, drag, then Set: the wallpaper matches the preview. Shuffle keeps each picture's zoom. ✎ in Recent wallpapers reopens with the zoom kept.
+- [ ] `node --test wall-layout.test.js`; on the PC `NODE_PATH=~/.local/share/win-explorer/node_modules node --test wall-worker.test.js`.
+
 ## v1.15.0 — Wallpaper with several pictures
 
 - [ ] Explorer: select 2–6 pictures (Ctrl+click), right-click one → "Set N pictures as wallpaper": all of them, in list order.

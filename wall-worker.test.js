@@ -65,4 +65,29 @@ test('one wide picture fills the screen from the middle, and can be dragged', as
   assert.ok(blue(await px(out, 10, 100)) && blue(await px(out, 390, 100)), 'the right half');
 });
 
+test('zooming in shows a smaller part of the picture, bigger', async () => {
+  const a = await tall('z1.png'), b = await tall('z2.png'), out = path.join(dir, 'z.jpg');
+  // z 2: the picture is 400x1600 in its 200x200 space. fx 0.5, fy 0.25 -> the window over y 350-550, all red.
+  const r = await compose(sharp, open, { paths: [a, b], W, H, out, focus: [{ fx: 0.5, fy: 0.25, z: 2 }, null] });
+  const c = r.cells[0];
+  assert.deepStrictEqual([c.sw, c.sh, c.z, c.left, c.top], [200, 800, 2, 100, 350]);
+  assert.ok(red(await px(out, 100, 190)), 'still red near the bottom of the space: zoomed in');
+});
+
+test('zooming out shows the whole picture on black, and stops there', async () => {
+  const a = await tall('z3.png'), b = await tall('z4.png'), out = path.join(dir, 'zo.jpg');
+  // z 0.01 is past "whole picture": it stops at 0.25 (50x200, the whole picture), in the middle.
+  const r = await compose(sharp, open, { paths: [a, b], W, H, out, focus: [{ fx: 0.5, fy: 0.5, z: 0.01 }, null] });
+  const c = r.cells[0];
+  assert.deepStrictEqual([c.z, c.left, c.top], [0.25, -75, 0]);
+  assert.ok(red(await px(out, 100, 50)) && blue(await px(out, 100, 150)), 'top and bottom both show');
+  const k = await px(out, 20, 100); assert.ok(k[0] < 40 && k[1] < 40 && k[2] < 40, 'black beside it');
+});
+
+test('junk zoom is treated as no zoom', async () => {
+  const a = await tall('z5.png'), b = await tall('z6.png'), out = path.join(dir, 'zj.jpg');
+  const r = await compose(sharp, open, { paths: [a, b], W, H, out, focus: [{ fx: 0, fy: 0, z: 'x' }, { fx: 0, fy: 0, z: 99 }] });
+  assert.deepStrictEqual(r.cells.map(c => c.z), [1, 4]);
+});
+
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));

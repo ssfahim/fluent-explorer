@@ -1095,7 +1095,7 @@ ipcMain.handle('session:load', async () => {
 // fit setting is left alone (an exact-size picture looks the same under every one of them).
 const WALL_DIR = path.join(HOME, '.local/share/fluent-explorer/wallpapers');
 const WALL_RE = /^wall-\d+\.jpg$/;
-const WALL_MAX = 6;             // pictures on one wallpaper
+const WALL_MAX = 10;            // pictures on one wallpaper
 let wallPicks = [];             // pictures picked so far for a shared wallpaper, in order
 
 function wallPath(p) {
@@ -1243,13 +1243,17 @@ async function wallDropPreviews(keep) {
     }
   } catch {}
 }
-// Where the user dragged each picture inside its space: { "<path>": { fx, fy } }, both 0-1.
+// Where the user dragged and zoomed each picture inside its space: { "<path>": { fx, fy, z } },
+// fx/fy 0-1, z the zoom (1 = just covers its space; the worker keeps it in range).
 // Kept by path, so a picture stays where it was put when Shuffle moves it to another space.
 function wallFocus(paths, f) {
   const out = {};
   if (f && typeof f === 'object') for (const p of paths) {
     const v = Object.prototype.hasOwnProperty.call(f, p) ? f[p] : null;
-    if (v && Number.isFinite(v.fx) && Number.isFinite(v.fy)) out[p] = { fx: Math.min(1, Math.max(0, v.fx)), fy: Math.min(1, Math.max(0, v.fy)) };
+    if (v && Number.isFinite(v.fx) && Number.isFinite(v.fy)) {
+      out[p] = { fx: Math.min(1, Math.max(0, v.fx)), fy: Math.min(1, Math.max(0, v.fy)) };
+      if (Number.isFinite(v.z)) out[p].z = Math.min(WW.ZOOM_MAX, Math.max(0.05, v.z));
+    }
   }
   return out;
 }
