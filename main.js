@@ -1096,6 +1096,7 @@ ipcMain.handle('session:load', async () => {
 const WALL_DIR = path.join(HOME, '.local/share/fluent-explorer/wallpapers');
 const WALL_RE = /^wall-\d+\.jpg$/;
 const WALL_MAX = 10;            // pictures on one wallpaper
+const WALL_POOL = 24;           // pictures to choose them from (the rest wait, set aside)
 let wallPicks = [];             // pictures picked so far for a shared wallpaper, in order
 
 function wallPath(p) {
@@ -1114,7 +1115,7 @@ async function wallInput(fp) {
 // The picture work runs in a system Node process (wall-worker.js): decoding pictures inside
 // Electron crashed the whole app (SIGTRAP). With no `node`, it runs here one job at a time.
 const WW = require('./wall-worker');
-const { wallOrder } = require('./wall-layout');
+const { wallOrder, wallHomeDir, wallAdd } = require('./wall-layout');
 async function wallRun(req) {
   const nodeBin = findNode();
   if (nodeBin) {
@@ -1154,8 +1155,8 @@ async function wallApply(file) {
   try { if ((await gset(['get', schema, 'picture-options'])).replace(/'/g, '') === 'none') await gset(['set', schema, 'picture-options', 'zoom']); } catch {}
 }
 // RECENT WALLPAPERS: every wallpaper set is kept (wall-<ms>.jpg) and listed in history.json,
-// newest use first, with the pictures, order and drag positions it was made from:
-// [{ file, paths, focus, t }]. Nothing is removed unless the user removes it (to the Trash).
+// newest use first, with the pictures, order, drag positions and zooms it was made from, and the
+// pictures that were set aside while choosing: [{ file, paths, pool, focus, t }]. Nothing is removed unless the user removes it (to the Trash).
 // Wallpapers on disk that the list doesn't name (made before the list existed) are added to it.
 const WALL_HIST = path.join(WALL_DIR, 'history.json');
 let wallHistQ = Promise.resolve(); // one read-change-write at a time
@@ -1168,10 +1169,14 @@ function wallHistory(change) {
     const onDisk = new Set(names.map(n => path.join(WALL_DIR, n)));
     const seen = new Set();
     list = list.filter(e => e && typeof e.file === 'string' && onDisk.has(e.file) && !seen.has(e.file) && seen.add(e.file))
-      .map(e => ({ file: e.file, paths: Array.isArray(e.paths) ? e.paths.filter(p => typeof p === 'string') : [],
-        focus: e.focus && typeof e.focus === 'object' ? e.focus : {}, t: Number(e.t) || 0 }));
+      .map(e => {
+        const paths = Array.isArray(e.paths) ? e.paths.filter(p => typeof p === 'string') : [];
+        const pool = Array.isArray(e.pool) ? e.pool.filter(p => typeof p === 'string') : [];
+        return { file: e.file, paths, pool: [...new Set([...paths, ...pool])],
+          focus: e.focus && typeof e.focus === 'object' ? e.focus : {}, t: Number(e.t) || 0 };
+      });
     const named = new Set(list.map(e => e.file));
-    for (const f of onDisk) if (!named.has(f)) list.push({ file: f, paths: [], focus: {}, t: Number(path.basename(f).slice(5, -4)) || 0 });
+    for (const f of onDisk) if (!named.has(f)) list.push({ file: f, paths: [], pool: [], focus: {}, t: Number(path.basename(f).slice(5, -4)) || 0 });
     const before = JSON.stringify(list);
     const out = change ? change(list) : list;
     list.sort((a, b) => b.t - a.t);
@@ -1198,9 +1203,16 @@ ipcMain.handle('wall:recent', async () => {
     const [list, cur] = await Promise.all([wallHistory(), wallCurrentFile()]);
     const items = await Promise.all(list.map(async e => ({
       id: path.basename(e.file), url: wallUrl(e.file), t: e.t, count: e.paths.length, current: e.file === cur,
-      canEdit: e.paths.length > 0 && (await Promise.all(e.paths.map(p => fs.promises.access(p).then(() => 1, () => 0)))).every(Boolean),
+      canEdit: (await Promise.all(e.paths.map(p => fs.promises.access(p).then(() => 1, () => 0)))).some(Boolean), // missing ones are left out
     })));
-    return { ok: 1, items };
+    // The wallpaper on the desktop now, even one not set from here.
+    let now = null;
+    if (cur) {
+      const it = items.find(x => x.current);
+      if (it) now = it;
+      else if (await fs.promises.access(cur).then(() => 1, () => 0)) now = { id: null, url: wallUrl(cur), count: 0, canEdit: false };
+    }
+    return { ok: 1, items, now };
   } catch (e) { return { ok: 0, error: e.message }; }
 });
 ipcMain.handle('wall:recentSet', async (_, id) => {
@@ -1218,8 +1230,12 @@ ipcMain.handle('wall:recentEdit', async (_, id) => {
   try {
     const e = wallEntry(await wallHistory(), id);
     if (!e || !e.paths.length) return { ok: 0, error: 'its pictures aren’t known' };
-    for (const p of e.paths) { try { await fs.promises.access(p); } catch { return { ok: 0, error: 'some of its pictures were moved or deleted' }; } }
-    return wallPreview(e.paths, wallFocus(e.paths, e.focus));
+    const there = async l => (await Promise.all(l.map(p => fs.promises.access(p).then(() => p, () => null)))).filter(Boolean);
+    const paths = await there(e.paths), pool = await there(e.pool.length ? e.pool : e.paths);
+    if (!paths.length) return { ok: 0, error: 'its pictures were moved or deleted' };
+    const r = await wallPreview(paths, wallFocus(pool, e.focus), pool);
+    if (r.ok) r.missing = new Set([...e.paths, ...e.pool]).size - pool.length;
+    return r;
   } catch (err) { return { ok: 0, error: err.message }; }
 });
 ipcMain.handle('wall:recentRemove', async (_, id) => {
@@ -1235,7 +1251,7 @@ ipcMain.handle('wall:recentRemove', async (_, id) => {
 // PREVIEW FIRST: the wallpaper is composed and shown before anything on the desktop changes.
 // One preview at a time; Set renames it into place, Cancel deletes it.
 const WALL_PREV_RE = /^preview-\d+\.jpg$/;
-let wallPending = null;         // { file, paths, focus } of the preview on screen
+let wallPending = null;         // { file, paths, pool, focus } of the preview on screen
 async function wallDropPreviews(keep) {
   try {
     for (const n of await fs.promises.readdir(WALL_DIR)) {
@@ -1259,18 +1275,20 @@ function wallFocus(paths, f) {
   return out;
 }
 const wallUrl = fp => 'localthumb://' + encodeURI(fp).replace(/#/g, '%23').replace(/\?/g, '%3F');
-async function wallPreview(paths, focus = {}) {
+async function wallPreview(paths, focus = {}, pool = paths) {
+  pool = [...new Set([...paths, ...pool])];
   try {
     await fs.promises.mkdir(WALL_DIR, { recursive: true });
     const file = path.join(WALL_DIR, `preview-${Date.now()}.jpg`);
     const scr = wallScreen();
     const r = await wallRun({ op: 'compose', paths, focus: paths.map(p => focus[p] || null), ...scr, out: file });
     await wallDropPreviews(file);
-    wallPending = { file, paths, focus };
+    wallPending = { file, paths, pool, focus };
     // Each picture's space, so the window can let the user drag it (none for one narrow picture).
     const cells = await Promise.all((r.cells || []).map(async (c, i) => ({ ...c, url: await resolveDisplayPath(paths[i]).then(wallUrl, () => null), path: paths[i] })));
-    const pics = await Promise.all(paths.map(async p => ({ path: p, name: path.basename(p), url: await resolveDisplayPath(p).then(wallUrl, () => null) })));
-    return { ok: 1, url: 'localthumb://' + file, count: paths.length, W: scr.W, H: scr.H, cells, pics };
+    const on = new Set(paths); // on the wallpaper in its order, then the ones set aside
+    const pics = await Promise.all([...paths, ...pool.filter(p => !on.has(p))].map(async p => ({ path: p, name: path.basename(p), on: on.has(p), url: await resolveDisplayPath(p).then(wallUrl, () => null) })));
+    return { ok: 1, url: 'localthumb://' + file, count: paths.length, W: scr.W, H: scr.H, cells, pics, max: WALL_MAX, poolMax: WALL_POOL };
   } catch (e) { dbg({ event: 'wallpaper_preview_fail', error: e.message }); return { ok: 0, error: e.message }; }
 }
 // A different order of the same pictures (never the order already on screen).
@@ -1283,7 +1301,7 @@ function wallShuffled(list) {
   }
 }
 function wallState() {
-  return wallPicks.length ? { count: wallPicks.length, max: WALL_MAX, name: path.basename(wallPicks[wallPicks.length - 1]) } : null;
+  return wallPicks.length ? { count: wallPicks.length, max: WALL_POOL, name: path.basename(wallPicks[wallPicks.length - 1]) } : null;
 }
 function wallBroadcast() {
   const st = wallState();
@@ -1296,19 +1314,55 @@ ipcMain.handle('wall:inspect', async (_, p) => {
 ipcMain.handle('wall:preview', (_, list) => {
   try {
     const fps = [...new Set((Array.isArray(list) ? list : [list]).map(wallPath))];
-    if (!fps.length || fps.length > WALL_MAX) return { ok: 0, error: `pick 1 to ${WALL_MAX} pictures` };
-    return wallPreview(fps);
+    if (!fps.length || fps.length > WALL_POOL) return { ok: 0, error: `pick 1 to ${WALL_POOL} pictures` };
+    return wallPreview(fps.slice(0, WALL_MAX), {}, fps);
   } catch (e) { return { ok: 0, error: e.message }; }
 });
 ipcMain.handle('wall:shuffle', (_, f) => wallPending
-  ? wallPreview(wallShuffled(wallPending.paths), { ...wallPending.focus, ...wallFocus(wallPending.paths, f) })
+  ? wallPreview(wallShuffled(wallPending.paths), { ...wallPending.focus, ...wallFocus(wallPending.paths, f) }, wallPending.pool)
   : { ok: 0, error: 'no preview' });
 // The same pictures in the order the user put them in, minus any they crossed out.
-ipcMain.handle('wall:arrange', (_, list, f) => {
+// `list`: the pictures on the wallpaper, in order; `pool` (optional): every picture to choose
+// from, when the user dropped some from it. Only pictures already in the preview are accepted.
+ipcMain.handle('wall:arrange', (_, list, f, pool) => {
   if (!wallPending) return { ok: 0, error: 'no preview' };
-  const next = wallOrder(wallPending.paths, list);
-  if (!next) return { ok: 0, error: 'those aren’t the pictures in the preview' };
-  return wallPreview(next, { ...wallPending.focus, ...wallFocus(wallPending.paths, f) });
+  const keep = pool == null ? wallPending.pool : wallOrder(wallPending.pool, pool);
+  const next = keep && wallOrder(keep, list);
+  if (!next || next.length > WALL_MAX) return { ok: 0, error: 'those aren’t the pictures in the preview' };
+  return wallPreview(next, { ...wallPending.focus, ...wallFocus(wallPending.paths, f) }, keep);
+});
+// Pick pictures from anywhere (a file dialog that opens in the folder most of them came from).
+async function wallChoose(ev, from) {
+  const w = BrowserWindow.fromWebContents(ev.sender);
+  let dir = wallHomeDir(from);
+  if (!dir || !(await fs.promises.access(dir).then(() => 1, () => 0))) dir = path.join(HOME, 'Pictures');
+  const r = await dialog.showOpenDialog(w, { title: 'Pictures for the wallpaper', defaultPath: dir, buttonLabel: 'Add',
+    properties: ['openFile', 'multiSelections'], filters: [{ name: 'Pictures', extensions: [...IMG_EXT] }] });
+  const out = [];
+  if (!r.canceled) for (const p of r.filePaths) { try { out.push(wallPath(p)); } catch {} }
+  return out;
+}
+ipcMain.handle('wall:add', async (ev, f) => {
+  if (!wallPending) return { ok: 0, error: 'no preview' };
+  const pend = wallPending, focus = { ...pend.focus, ...wallFocus(pend.paths, f) };
+  const got = await wallChoose(ev, pend.pool);
+  if (wallPending !== pend) return { ok: 0, error: 'the preview changed' };
+  if (!got.length) return { ok: 0, cancelled: 1 };
+  const a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, WALL_POOL);
+  dbg({ event: 'wallpaper_add', added: a.added, skipped: a.skipped });
+  const r = await wallPreview(a.paths, focus, a.pool);
+  if (r.ok) Object.assign(r, { added: a.added, skipped: a.skipped, dup: a.dup });
+  return r;
+});
+// A new wallpaper from pictures picked anywhere, starting in the folder the last one came from.
+ipcMain.handle('wall:new', async ev => {
+  try {
+    const last = (await wallHistory()).find(e => e.paths.length);
+    const got = await wallChoose(ev, last ? last.paths : []);
+    if (!got.length) return { ok: 0, cancelled: 1 };
+    const fps = [...new Set(got)].slice(0, WALL_POOL);
+    return wallPreview(fps.slice(0, WALL_MAX), {}, fps);
+  } catch (e) { return { ok: 0, error: e.message }; }
 });
 // Set what the preview shows. Pictures dragged since it was made are put where they were dragged first.
 ipcMain.handle('wall:previewSet', async (_, f) => {
@@ -1327,10 +1381,10 @@ ipcMain.handle('wall:previewSet', async (_, f) => {
     await wallApply(file);
     await wallHistory(l => { // already on disk, so it may have just been picked up as an unnamed one
       const i = l.findIndex(x => x.file === file); if (i >= 0) l.splice(i, 1);
-      l.push({ file, paths: pend.paths, focus: pend.focus || {}, t: Date.now() });
+      l.push({ file, paths: pend.paths, pool: pend.pool || pend.paths, focus: pend.focus || {}, t: Date.now() });
     })
       .catch(e => dbg({ event: 'wallpaper_history_fail', error: e.message })); // it is set either way; listed next time
-    dbg({ event: 'wallpaper_set', count: pend.paths.length });
+    dbg({ event: 'wallpaper_set', count: pend.paths.length, setAside: (pend.pool || []).length - pend.paths.length });
     return { ok: 1, count: pend.paths.length };
   } catch (e) { dbg({ event: 'wallpaper_fail', error: e.message }); return { ok: 0, error: e.message }; }
 });
@@ -1343,7 +1397,7 @@ ipcMain.handle('wall:pickAdd', (_, p) => {
   if (!wallPicks.length) return { ok: 0, error: 'nothing is being picked' };
   let fp; try { fp = wallPath(p); } catch (e) { return { ok: 0, error: e.message }; }
   if (wallPicks.includes(fp)) return { ok: 0, error: 'that picture is already in it' };
-  if (wallPicks.length >= WALL_MAX) return { ok: 0, error: `up to ${WALL_MAX} pictures` };
+  if (wallPicks.length >= WALL_POOL) return { ok: 0, error: `up to ${WALL_POOL} pictures` };
   wallPicks.push(fp); wallBroadcast(); return { ok: 1, count: wallPicks.length };
 });
 ipcMain.handle('wall:pickUndo', () => { wallPicks.pop(); wallBroadcast(); return { ok: 1, count: wallPicks.length }; });

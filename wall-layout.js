@@ -45,4 +45,27 @@ function wallOrder(current, list) {
   return list.slice();
 }
 
-module.exports = { wallLayout, compositions, wallOrder };
+// Where to start looking for more pictures: the folder most of these came from (first on a tie).
+function wallHomeDir(paths) {
+  const n = new Map();
+  for (const p of paths) { const d = p.slice(0, Math.max(1, p.lastIndexOf('/'))); n.set(d, (n.get(d) || 0) + 1); }
+  let best = '', k = 0;
+  for (const [d, c] of n) if (c > k) { best = d; k = c; }
+  return best;
+}
+
+// Pictures added to a preview: each new one joins the pictures to choose from (`pool`, at most
+// `poolMax`) and goes on the wallpaper while it has room (`max`); the rest wait, set aside.
+function wallAdd(paths, pool, added, max, poolMax) {
+  const P = paths.slice(), Q = pool.slice();
+  let n = 0, skipped = 0, dup = 0;
+  for (const a of added) {
+    if (Q.includes(a)) { dup++; continue; }
+    if (Q.length >= poolMax) { skipped++; continue; }
+    Q.push(a); n++;
+    if (P.length < max) P.push(a);
+  }
+  return { paths: P, pool: Q, added: n, skipped, dup };
+}
+
+module.exports = { wallLayout, compositions, wallOrder, wallHomeDir, wallAdd };
