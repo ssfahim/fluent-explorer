@@ -1298,12 +1298,13 @@ const wallUrl = fp => 'localthumb://' + encodeURI(fp).replace(/#/g, '%23').repla
 // first time, from what earlier wallpapers had set aside.
 const WALL_SAVED = path.join(WALL_DIR, 'saved.json');
 let wallSavedQ = Promise.resolve();
-function wallSaved(setAside = [], removed = []) {
+function wallSaved(setAside = [], removed = [], info = null) {
   const run = wallSavedQ.then(async () => {
     let list = null;
     try { const d = JSON.parse(await fs.promises.readFile(WALL_SAVED, 'utf8')); if (d && Array.isArray(d.paths)) list = d.paths; } catch {}
     const fresh = list === null;
     if (fresh) { list = []; for (const e of await wallHistory()) list.push(...e.pool.filter(p => !e.paths.includes(p))); }
+    if (info) info.before = new Set(list); // read and changed in ONE turn of the queue
     const out = wallSavedMerge(list, setAside, removed, WALL_POOL);
     if (fresh || JSON.stringify(out) !== JSON.stringify(list)) {
       await fs.promises.mkdir(WALL_DIR, { recursive: true });
@@ -1320,10 +1321,10 @@ ipcMain.handle('wall:save', async (ev, list) => {
   const got = [];
   for (const p of (Array.isArray(list) ? list : []).slice(0, WALL_POOL)) { try { const fp = wallPath(p); await fs.promises.access(fp); got.push(fp); } catch {} }
   if (!got.length) return { ok: 0, error: 'not a picture' };
-  const before = new Set(await wallSaved());
-  const all = await wallSaved(got.filter(p => !before.has(p)));
+  const info = {};
+  const all = await wallSaved(got, [], info);
   if (wallPending) wallOp(() => wallPending ? wallPreview(wallPending.paths, wallPending.focus, wallPending.pool) : null).then(r => wallChanged(null, r));
-  return { ok: 1, added: got.filter(p => !before.has(p)).length, total: all.length };
+  return { ok: 1, added: new Set(got.filter(p => !info.before.has(p))).size, total: all.length };
 });
 
 // THE EDITOR: one wallpaper being edited at a time, shown in the window that owns it. Any
@@ -1442,7 +1443,7 @@ ipcMain.handle('wall:addPaths', (ev, list) => { const gen0 = wallGen, had = !!wa
   }
   if (!got.length) return { ok: 0, error: bad ? 'not a picture' : 'nothing to add', bad };
   if (!wallPending) { wallStart(ev); wallPending = { file: null, paths: [], pool: [], focus: {} }; }
-  const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, WALL_POOL);
+  const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, Infinity); // the saved list trims itself (oldest off the end)
   dbg({ event: 'wallpaper_add', added: a.added, skipped: a.skipped });
   if (!a.added) return { ok: 1, nochange: 1, added: 0, skipped: a.skipped, dup: a.dup, bad, poolMax: WALL_POOL }; // nothing to redraw
   const r = await wallPreview(a.paths, pend.focus, a.pool);
@@ -1487,7 +1488,7 @@ ipcMain.handle('wall:add', async ev => {
 function addFromDialog(ev, got) {
   return wallOp(async () => {
     if (!wallPending) { wallStart(ev); wallPending = { file: null, paths: [], pool: [], focus: {} }; }
-    const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, WALL_POOL);
+    const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, Infinity); // the saved list trims itself (oldest off the end)
     if (!a.added) return { ok: 1, nochange: 1, added: 0, skipped: a.skipped, dup: a.dup, poolMax: WALL_POOL };
     const r = await wallPreview(a.paths, pend.focus, a.pool);
     if (r.ok) Object.assign(r, { added: a.added, skipped: a.skipped, dup: a.dup });

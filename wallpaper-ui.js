@@ -346,7 +346,7 @@
       });
       row.appendChild(th);
     });
-    if (all.length < (r.poolMax || 2000)) {
+    { // always: a full saved list loses its oldest, it never blocks adding
       const add = el('div', 'wall-th add' + (ws && ws.adding ? ' on' : ''), '＋');
       add.title = ws && ws.adding ? 'Adding: click pictures in Fluent, or drag them here. Click to stop.' : 'Add pictures: click them in Fluent, or drag them here';
       add.onclick = () => setAdding(!(ws && ws.adding));
