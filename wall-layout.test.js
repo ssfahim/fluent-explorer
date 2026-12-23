@@ -37,3 +37,12 @@ test('ten portraits go five over five', () => {
   const c = wallLayout(Array(10).fill(P), W, H); tiles(c);
   assert.deepStrictEqual([...new Set(c.map(x => x.y))].map(y => c.filter(x => x.y === y).length), [5, 5]);
 });
+const { wallOrder } = require('./wall-layout');
+test('a new order or a smaller selection of the same pictures is accepted', () => {
+  assert.deepStrictEqual(wallOrder(['/a', '/b', '/c'], ['/c', '/a', '/b']), ['/c', '/a', '/b']);
+  assert.deepStrictEqual(wallOrder(['/a', '/b', '/c'], ['/b']), ['/b']);
+});
+test('anything else is refused: new or repeated pictures, nothing left, junk', () => {
+  const cur = ['/a', '/b'];
+  for (const bad of [['/a', '/x'], ['/a', '/a'], [], null, '/a', [1], [{}], ['/a', null]]) assert.strictEqual(wallOrder(cur, bad), null);
+});

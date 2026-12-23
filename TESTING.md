@@ -28,6 +28,12 @@
 - [ ] 2+ pictures: Shuffle (or S) shows the same pictures in another order (never the same order twice in a row).
 - [ ] Cancel (or Esc) changes nothing and leaves no preview file in ~/.local/share/fluent-explorer/wallpapers.
 
+## v1.20.0 — Reorder or leave out pictures in the preview
+
+- [ ] 2+ pictures: small numbered pictures under the preview, in wallpaper order. Drag one onto another's place: the wallpaper is made again in that order. A click without moving changes nothing.
+- [ ] × on one: made again without it. Down to one picture, the row goes away (one can't be left out).
+- [ ] Drags and zooms already made stay with their pictures after a reorder or ×. Set, Shuffle, Cancel still work; Cancel during a remake leaves no preview file.
+
 ## v1.19.0 — Up to 10 pictures, zoom each one
 
 - [ ] Select 10 portraits in Explorer → "Set 10 pictures as wallpaper": two rows of five. An 11th pick is refused.

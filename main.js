@@ -1114,6 +1114,7 @@ async function wallInput(fp) {
 // The picture work runs in a system Node process (wall-worker.js): decoding pictures inside
 // Electron crashed the whole app (SIGTRAP). With no `node`, it runs here one job at a time.
 const WW = require('./wall-worker');
+const { wallOrder } = require('./wall-layout');
 async function wallRun(req) {
   const nodeBin = findNode();
   if (nodeBin) {
@@ -1268,7 +1269,8 @@ async function wallPreview(paths, focus = {}) {
     wallPending = { file, paths, focus };
     // Each picture's space, so the window can let the user drag it (none for one narrow picture).
     const cells = await Promise.all((r.cells || []).map(async (c, i) => ({ ...c, url: await resolveDisplayPath(paths[i]).then(wallUrl, () => null), path: paths[i] })));
-    return { ok: 1, url: 'localthumb://' + file, count: paths.length, W: scr.W, H: scr.H, cells };
+    const pics = await Promise.all(paths.map(async p => ({ path: p, name: path.basename(p), url: await resolveDisplayPath(p).then(wallUrl, () => null) })));
+    return { ok: 1, url: 'localthumb://' + file, count: paths.length, W: scr.W, H: scr.H, cells, pics };
   } catch (e) { dbg({ event: 'wallpaper_preview_fail', error: e.message }); return { ok: 0, error: e.message }; }
 }
 // A different order of the same pictures (never the order already on screen).
@@ -1301,6 +1303,13 @@ ipcMain.handle('wall:preview', (_, list) => {
 ipcMain.handle('wall:shuffle', (_, f) => wallPending
   ? wallPreview(wallShuffled(wallPending.paths), { ...wallPending.focus, ...wallFocus(wallPending.paths, f) })
   : { ok: 0, error: 'no preview' });
+// The same pictures in the order the user put them in, minus any they crossed out.
+ipcMain.handle('wall:arrange', (_, list, f) => {
+  if (!wallPending) return { ok: 0, error: 'no preview' };
+  const next = wallOrder(wallPending.paths, list);
+  if (!next) return { ok: 0, error: 'those aren’t the pictures in the preview' };
+  return wallPreview(next, { ...wallPending.focus, ...wallFocus(wallPending.paths, f) });
+});
 // Set what the preview shows. Pictures dragged since it was made are put where they were dragged first.
 ipcMain.handle('wall:previewSet', async (_, f) => {
   let pend = wallPending;

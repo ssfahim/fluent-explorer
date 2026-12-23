@@ -19,6 +19,13 @@
 .wall-zoom{position:absolute;right:4px;bottom:4px;display:none;gap:3px}.wall-cell:hover .wall-zoom{display:flex}
 .wall-zoom button{width:24px;height:24px;padding:0;border-radius:5px;border:0;color:#fff;background:rgba(0,0,0,.7);cursor:pointer;font:15px/1 system-ui,sans-serif}
 .wall-zoom button:hover{background:#0078d4}
+.wall-strip{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.wall-th{position:relative;width:64px;height:64px;border-radius:6px;overflow:hidden;background:#111;cursor:grab;touch-action:none;outline:2px solid rgba(255,255,255,.15);flex:none}
+.wall-th.drag{cursor:grabbing;z-index:2;outline-color:#0078d4;box-shadow:0 4px 14px rgba(0,0,0,.6)}
+.wall-th img{width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none}
+.wall-th .n{position:absolute;left:3px;bottom:3px;min-width:16px;padding:0 4px;border-radius:8px;background:rgba(0,0,0,.7);font-size:11px;text-align:center}
+.wall-q .wall-th button{position:absolute;top:2px;right:2px;width:20px;height:20px;padding:0;border-radius:50%;background:rgba(0,0,0,.75);font-size:13px;line-height:20px}
+.wall-q .wall-th button:hover{background:#c42b1c}
 .wall-rc{width:min(900px,88vw)}.wall-rc h3{margin:0 0 12px;font-size:15px;font-weight:600}
 .wall-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;max-height:60vh;overflow:auto;margin-bottom:14px;padding:2px}
 .wall-card{position:relative;border-radius:8px;overflow:hidden;background:#111;cursor:pointer;outline:2px solid transparent}
@@ -109,7 +116,9 @@
     moved = {};
     const wrap = el('div', 'wall-stage'); wrap.appendChild(img);
     const n = cells(wrap, r);
-    q.append(wrap, el('p', null, (r.count > 1 ? `Your wallpaper with ${r.count} pictures. Shuffle to try another order.` : 'Your wallpaper.')
+    q.appendChild(wrap);
+    if ((r.pics || []).length > 1) q.appendChild(strip(r.pics));
+    q.append(el('p', null, (r.count > 1 ? `Your wallpaper with ${r.count} pictures. Drag the small ones to reorder, × to leave one out, or Shuffle.` : 'Your wallpaper.')
       + (n ? ` Drag ${r.count > 1 ? 'a picture' : 'it'} to move it; scroll on it (or + −) to zoom in or out.` : '')));
     const row = el('div', 'row');
     row.append(btn('Cancel', '', cancelPreview));
@@ -176,17 +185,54 @@
     }
     return n;
   }
-  // One shuffle at a time: Set and S wait for it; a Cancel during it is honoured when it ends.
+  // THE PICTURES, IN ORDER: drag one along the row to move it, × to leave it out. Either one
+  // makes the wallpaper again with the same pictures' drags and zooms. Pointer events, not HTML
+  // drag and drop: the windows treat a drop as files arriving.
+  function strip(pics) {
+    const row = el('div', 'wall-strip'), order = pics.map(p => p.path);
+    pics.forEach((p, i) => {
+      const th = el('div', 'wall-th'), img = el('img');
+      img.alt = ''; img.draggable = false; if (p.url) img.src = p.url;
+      th.title = p.name + ' — drag to move'; th.append(img, el('span', 'n', String(i + 1)));
+      const x = btn('×', '', () => recompose(() => api.wallArrange(order.filter(o => o !== p.path), moved)));
+      x.title = 'Leave this picture out'; x.onpointerdown = e => e.stopPropagation();
+      th.appendChild(x);
+      th.onpointerdown = e => {
+        if (e.button !== 0 || pvBusy) return;
+        e.preventDefault(); th.setPointerCapture(e.pointerId); th.classList.add('drag');
+        const x0 = e.clientX, y0 = e.clientY, homes = [...row.children].map(o => o.getBoundingClientRect());
+        let to = i;
+        th.onpointermove = m => {
+          th.style.transform = `translate(${m.clientX - x0}px,${m.clientY - y0}px)`;
+          let best = Infinity; // the place whose centre is nearest the pointer
+          homes.forEach((h, j) => { const d = Math.hypot(m.clientX - h.left - h.width / 2, m.clientY - h.top - h.height / 2); if (d < best) { best = d; to = j; } });
+        };
+        th.onpointerup = th.onpointercancel = () => {
+          th.onpointermove = th.onpointerup = th.onpointercancel = null;
+          th.style.transform = ''; th.classList.remove('drag');
+          if (to === i) return;
+          const next = order.slice(); next.splice(i, 1); next.splice(to, 0, p.path);
+          recompose(() => api.wallArrange(next, moved));
+        };
+      };
+      row.appendChild(th);
+    });
+    return row;
+  }
+  // One remake at a time (Shuffle, reorder, ×): Set and S wait for it; a Cancel during it is
+  // honoured when it ends.
   let pvBusy = false, pvCancelled = false;
-  async function shuffle() {
+  async function recompose(call) {
     const q = document.querySelector('.wall-pv'); if (!q || pvBusy) return;
     pvBusy = true; pvCancelled = false;
     q.querySelectorAll('button').forEach(b => { if (b.textContent !== 'Cancel') b.disabled = true; });
+    q.style.opacity = '.75';
     try {
-      const r = await api.wallShuffle(moved);
+      const r = await call();
       if (pvCancelled) api.wallPreviewCancel(); else showPreview(r);
     } finally { pvBusy = false; }
   }
+  const shuffle = () => recompose(() => api.wallShuffle(moved));
   function cancelPreview() { closeQ(); if (pvBusy) pvCancelled = true; else api.wallPreviewCancel(); }
   function setPreview() {
     if (pvBusy) return;

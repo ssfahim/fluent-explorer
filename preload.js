@@ -96,6 +96,7 @@ contextBridge.exposeInMainWorld('api', {
   wallPickDone: () => ipcRenderer.invoke('wall:pickDone'),
   wallPreview: list => ipcRenderer.invoke('wall:preview', list),
   wallShuffle: focus => ipcRenderer.invoke('wall:shuffle', focus),
+  wallArrange: (list, focus) => ipcRenderer.invoke('wall:arrange', list, focus),
   wallPreviewSet: focus => ipcRenderer.invoke('wall:previewSet', focus),
   wallPreviewCancel: () => ipcRenderer.invoke('wall:previewCancel'),
   wallRecent: () => ipcRenderer.invoke('wall:recent'),
