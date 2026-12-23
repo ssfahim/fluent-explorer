@@ -46,3 +46,13 @@ test('anything else is refused: new or repeated pictures, nothing left, junk', (
   const cur = ['/a', '/b'];
   for (const bad of [['/a', '/x'], ['/a', '/a'], [], null, '/a', [1], [{}], ['/a', null]]) assert.strictEqual(wallOrder(cur, bad), null);
 });
+const { wallHomeDir, wallAdd } = require('./wall-layout');
+test('the folder most of the pictures came from (the first one on a tie)', () => {
+  assert.strictEqual(wallHomeDir(['/x/a.jpg', '/y/b.jpg', '/y/c.jpg']), '/y');
+  assert.strictEqual(wallHomeDir(['/x/a.jpg', '/y/b.jpg']), '/x');
+  assert.strictEqual(wallHomeDir([]), '');
+});
+test('added pictures fill the wallpaper up to the most, the rest are set aside', () => {
+  const r = wallAdd(['/a', '/b'], ['/a', '/b', '/c'], ['/d', '/a', '/e', '/f'], 3, 5);
+  assert.deepStrictEqual(r, { paths: ['/a', '/b', '/d'], pool: ['/a', '/b', '/c', '/d', '/e'], added: 2, skipped: 1, dup: 1 });
+});

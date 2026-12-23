@@ -28,6 +28,15 @@
 - [ ] 2+ pictures: Shuffle (or S) shows the same pictures in another order (never the same order twice in a row).
 - [ ] Cancel (or Esc) changes nothing and leaves no preview file in ~/.local/share/fluent-explorer/wallpapers.
 
+## v1.21.0 — Your wallpaper now; choose 10 from up to 24; add from anywhere
+
+- [ ] 🖥️ Wallpapers: "Your wallpaper now" shows the desktop's wallpaper. Set from Fluent: ✎ Edit it opens it with its pictures, order, crop, zoom and set-aside pictures. Set elsewhere: says its pictures aren't known.
+- [ ] Select 12 pictures → Set 12 as wallpaper: 10 on it, 2 under "Set aside". Click a set-aside one while 10 are on: "10 is the most". × on an on one sets it aside; then a set-aside one goes on at the end. × on a set-aside one drops it.
+- [ ] ＋ opens a file dialog in the folder most of the pictures came from; pictures added fill the wallpaper up to 10, the rest are set aside; 24 is the most; closing the dialog changes nothing.
+- [ ] ＋ New wallpaper… starts in the folder of the last wallpaper's pictures.
+- [ ] Set, then Edit again: same 10 on, same set-aside ones, zooms kept. Delete one of its pictures first: it opens without it and says so.
+- [ ] history.json entries have `pool` (all pictures to choose from) besides `paths`; mode 0600.
+
 ## v1.20.0 — Reorder or leave out pictures in the preview
 
 - [ ] 2+ pictures: small numbered pictures under the preview, in wallpaper order. Drag one onto another's place: the wallpaper is made again in that order. A click without moving changes nothing.

@@ -118,7 +118,12 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   Drag a picture in the preview to choose which part of it shows in its space; scroll on it (or
   hover and use + −) to zoom in, or out until the whole picture shows on black.
   The pictures are also listed small under the preview: drag one along the row to change the
-  order, or × to leave it out.
+  order, or × to set it aside. Up to 24 pictures can be chosen at once: 10 go on the wallpaper,
+  the rest wait under "Set aside" (click one to put it on, × to drop it). ＋ adds pictures from
+  anywhere, starting in the folder most of them came from.
+- **Your wallpaper now.** 🖥️ Wallpapers shows the wallpaper on the desktop at the top: ✎ Edit it
+  (its pictures, order, crop, zoom, and the ones set aside), or ＋ New wallpaper… from pictures
+  anywhere.
 - **Recent wallpapers.** 🖥️ Wallpapers in the Explorer toolbar (🗂 in Photos) lists every wallpaper
   you have set, newest use first. Click one to set it again; ✎ reopens it as a preview to drag or
   shuffle its pictures; 🗑 moves it to the Trash. They live in `~/.local/share/fluent-explorer/wallpapers`.

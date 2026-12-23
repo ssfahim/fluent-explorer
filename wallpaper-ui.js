@@ -26,6 +26,12 @@
 .wall-th .n{position:absolute;left:3px;bottom:3px;min-width:16px;padding:0 4px;border-radius:8px;background:rgba(0,0,0,.7);font-size:11px;text-align:center}
 .wall-q .wall-th button{position:absolute;top:2px;right:2px;width:20px;height:20px;padding:0;border-radius:50%;background:rgba(0,0,0,.75);font-size:13px;line-height:20px}
 .wall-q .wall-th button:hover{background:#c42b1c}
+.wall-th.off{opacity:.45;cursor:pointer}.wall-th.off:hover{opacity:1}
+.wall-th.add{display:flex;align-items:center;justify-content:center;cursor:pointer;background:transparent;outline:2px dashed rgba(255,255,255,.3);font-size:26px;color:rgba(255,255,255,.7)}
+.wall-th.add:hover{outline-color:#0078d4;color:#fff}
+.wall-sub{margin:0 0 6px;font-size:12px;color:rgba(255,255,255,.6)}
+.wall-now{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px}.wall-now img{max-width:55%;max-height:28vh;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.5)}
+.wall-now .side{display:flex;flex-direction:column;gap:8px}.wall-now .side p{margin:0 0 4px;line-height:1.45;color:rgba(255,255,255,.8)}
 .wall-rc{width:min(900px,88vw)}.wall-rc h3{margin:0 0 12px;font-size:15px;font-weight:600}
 .wall-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;max-height:60vh;overflow:auto;margin-bottom:14px;padding:2px}
 .wall-card{position:relative;border-radius:8px;overflow:hidden;background:#111;cursor:pointer;outline:2px solid transparent}
@@ -81,7 +87,7 @@
   function showBar() {
     document.querySelectorAll('.wall-bar').forEach(b => b.remove());
     if (!picking) return;
-    const bar = el('div', 'wall-bar'), n = picking.count || 1, max = picking.max || 10;
+    const bar = el('div', 'wall-bar'), n = picking.count || 1, max = picking.max || 24;
     bar.appendChild(el('span', null, n >= max
       ? `${n} picked (the most) — set it`
       : `${n} picked — click ${n < 2 ? 'a picture' : 'more pictures'} to add (up to ${max})`));
@@ -117,8 +123,8 @@
     const wrap = el('div', 'wall-stage'); wrap.appendChild(img);
     const n = cells(wrap, r);
     q.appendChild(wrap);
-    if ((r.pics || []).length > 1) q.appendChild(strip(r.pics));
-    q.append(el('p', null, (r.count > 1 ? `Your wallpaper with ${r.count} pictures. Drag the small ones to reorder, × to leave one out, or Shuffle.` : 'Your wallpaper.')
+    if ((r.pics || []).length) strip(q, r);
+    q.append(el('p', null, (r.count > 1 ? `Your wallpaper with ${r.count} pictures${aside(r)}. Drag the small ones to reorder, × to set one aside, or Shuffle.` : `Your wallpaper${aside(r)}.`)
       + (n ? ` Drag ${r.count > 1 ? 'a picture' : 'it'} to move it; scroll on it (or + −) to zoom in or out.` : '')));
     const row = el('div', 'row');
     row.append(btn('Cancel', '', cancelPreview));
@@ -185,22 +191,30 @@
     }
     return n;
   }
-  // THE PICTURES, IN ORDER: drag one along the row to move it, × to leave it out. Either one
-  // makes the wallpaper again with the same pictures' drags and zooms. Pointer events, not HTML
-  // drag and drop: the windows treat a drop as files arriving.
-  function strip(pics) {
-    const row = el('div', 'wall-strip'), order = pics.map(p => p.path);
-    pics.forEach((p, i) => {
-      const th = el('div', 'wall-th'), img = el('img');
+  // THE PICTURES: the ones on the wallpaper, numbered, in order: drag one along the row to move
+  // it, × to set it aside. Under them, the ones set aside (up to poolMax in all): click one to
+  // put it back on, × to drop it from the list. ＋ adds pictures from anywhere. Each change makes
+  // the wallpaper again, keeping every picture's drag and zoom. Pointer events, not HTML drag
+  // and drop: the windows treat a drop as files arriving.
+  const aside = r => { const k = (r.pics || []).filter(p => !p.on).length; return k ? `, ${k} set aside` : ''; };
+  function strip(q, r) {
+    const pics = r.pics, max = r.max || 10;
+    const order = pics.filter(p => p.on).map(p => p.path), all = pics.map(p => p.path);
+    const row = el('div', 'wall-strip'), off = el('div', 'wall-strip');
+    const thumb = (p, cls, tip) => {
+      const th = el('div', 'wall-th' + cls), img = el('img');
       img.alt = ''; img.draggable = false; if (p.url) img.src = p.url;
-      th.title = p.name + ' — drag to move'; th.append(img, el('span', 'n', String(i + 1)));
-      const x = btn('×', '', () => recompose(() => api.wallArrange(order.filter(o => o !== p.path), moved)));
-      x.title = 'Leave this picture out'; x.onpointerdown = e => e.stopPropagation();
-      th.appendChild(x);
+      th.title = p.name + ' — ' + tip; th.appendChild(img); return th;
+    };
+    const xBtn = (th, tip, fn) => { const x = btn('×', '', e => { e.stopPropagation(); fn(); }); x.title = tip; x.onpointerdown = e => e.stopPropagation(); th.appendChild(x); };
+    pics.filter(p => p.on).forEach((p, i) => {
+      const th = thumb(p, '', 'drag to move');
+      th.appendChild(el('span', 'n', String(i + 1)));
+      if (order.length > 1) xBtn(th, 'Set it aside (keep it to choose later)', () => recompose(() => api.wallArrange(order.filter(o => o !== p.path), moved)));
       th.onpointerdown = e => {
         if (e.button !== 0 || pvBusy) return;
         e.preventDefault(); th.setPointerCapture(e.pointerId); th.classList.add('drag');
-        const x0 = e.clientX, y0 = e.clientY, homes = [...row.children].map(o => o.getBoundingClientRect());
+        const x0 = e.clientX, y0 = e.clientY, homes = [...row.querySelectorAll('.wall-th:not(.add)')].map(o => o.getBoundingClientRect());
         let to = i;
         th.onpointermove = m => {
           th.style.transform = `translate(${m.clientX - x0}px,${m.clientY - y0}px)`;
@@ -217,7 +231,23 @@
       };
       row.appendChild(th);
     });
-    return row;
+    if (all.length < (r.poolMax || 24)) {
+      const add = el('div', 'wall-th add', '＋'); add.title = 'Add pictures from anywhere';
+      add.onclick = () => recompose(() => api.wallAdd(moved), true);
+      row.appendChild(add);
+    }
+    q.append(el('p', 'wall-sub', `On the wallpaper (up to ${max})`), row);
+    const rest = pics.filter(p => !p.on);
+    if (rest.length) {
+      for (const p of rest) {
+        const th = thumb(p, ' off', 'click to put it on the wallpaper');
+        th.onclick = () => order.length >= max ? note(`${max} is the most: set one aside first`)
+          : recompose(() => api.wallArrange([...order, p.path], moved));
+        xBtn(th, 'Drop it from the list', () => recompose(() => api.wallArrange(order, moved, all.filter(o => o !== p.path))));
+        off.appendChild(th);
+      }
+      q.append(el('p', 'wall-sub', 'Set aside: click one to put it on'), off);
+    }
   }
   // One remake at a time (Shuffle, reorder, ×): Set and S wait for it; a Cancel during it is
   // honoured when it ends.
@@ -225,11 +255,17 @@
   async function recompose(call) {
     const q = document.querySelector('.wall-pv'); if (!q || pvBusy) return;
     pvBusy = true; pvCancelled = false;
-    q.querySelectorAll('button').forEach(b => { if (b.textContent !== 'Cancel') b.disabled = true; });
+    const off = [...q.querySelectorAll('button')].filter(b => b.textContent !== 'Cancel' && !b.disabled);
+    off.forEach(b => { b.disabled = true; });
     q.style.opacity = '.75';
     try {
       const r = await call();
-      if (pvCancelled) api.wallPreviewCancel(); else showPreview(r);
+      if (pvCancelled) api.wallPreviewCancel();
+      else if (r && r.cancelled) { off.forEach(b => { b.disabled = false; }); q.style.opacity = ''; } // file dialog closed: nothing changed
+      else {
+        showPreview(r);
+        if (r && r.ok && (r.added != null)) note(`Added ${r.added}` + (r.skipped ? ` · ${r.skipped} not added: ${r.poolMax} is the most` : '') + (r.dup ? ` · ${r.dup} already there` : ''));
+      }
     } finally { pvBusy = false; }
   }
   const shuffle = () => recompose(() => api.wallShuffle(moved));
@@ -249,7 +285,7 @@
   function setMany(paths) {
     const list = [...new Set(paths || [])];
     if (list.length < 2) return set(list[0]);
-    if (list.length > 10) { note('Pick up to 10 pictures for one wallpaper'); return; }
+    if (list.length > 24) { note('Pick up to 24 pictures: 10 go on the wallpaper, the rest wait to be chosen'); return; }
     preview(list);
   }
 
@@ -277,6 +313,19 @@
     if (!r || !r.ok) { note('Couldn’t list them: ' + ((r && r.error) || 'unknown error')); return; }
     closeQ();
     const q = el('div', 'wall-q wall-rc'), grid = el('div', 'wall-grid');
+    // NOW: the wallpaper on the desktop, to change; or a new one from pictures anywhere.
+    q.append(el('h3', null, 'Your wallpaper now'));
+    const now = el('div', 'wall-now'), side = el('div', 'side');
+    if (r.now) { const im = el('img'); im.alt = 'Your wallpaper now'; im.src = r.now.url; now.appendChild(im); }
+    side.appendChild(el('p', null, !r.now ? 'No picture wallpaper is set.'
+      : r.now.id && r.now.canEdit ? `Made here from ${r.now.count} picture${r.now.count > 1 ? 's' : ''}. Change its pictures, order, crop or zoom.`
+      : r.now.id ? 'Its pictures were moved or deleted, so it can’t be changed.' : 'Not set from Fluent, so its pictures aren’t known.'));
+    if (r.now && r.now.id && r.now.canEdit) side.appendChild(btn('✎ Edit it', 'go', () => edit(r.now.id)));
+    side.appendChild(btn('＋ New wallpaper…', r.now && r.now.canEdit ? '' : 'go', async () => {
+      closeQ(); const x = await api.wallNew();
+      if (x && x.cancelled) recent(); else showPreview(x);
+    }));
+    now.appendChild(side); q.appendChild(now);
     q.append(el('h3', null, 'Recent wallpapers'));
     if (!r.items.length) q.append(el('p', null, 'None yet. Every wallpaper you set shows up here.'));
     for (const it of r.items) {
@@ -287,8 +336,8 @@
       if (it.current) card.append(el('div', 'now-tag', 'Now'));
       const when = it.t ? new Date(it.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
       meta.append(el('span', null, (it.count ? `${it.count} picture${it.count > 1 ? 's' : ''} · ` : '') + when));
-      const ed = btn('✎', '', async ev => { ev.stopPropagation(); closeQ(); note('Making a preview…'); showPreview(await api.wallRecentEdit(it.id)); });
-      ed.title = it.canEdit ? 'Change it: drag or shuffle its pictures' : it.count ? 'Some of its pictures were moved or deleted' : 'Made before Fluent kept its pictures';
+      const ed = btn('✎', '', ev => { ev.stopPropagation(); edit(it.id); });
+      ed.title = it.canEdit ? 'Change it: its pictures, order, crop or zoom' : it.count ? 'Some of its pictures were moved or deleted' : 'Made before Fluent kept its pictures';
       ed.disabled = !it.canEdit; if (!it.canEdit) ed.style.opacity = '.4';
       const rm = btn('🗑', '', async ev => {
         ev.stopPropagation();
@@ -308,6 +357,13 @@
     const row = el('div', 'row'); row.append(btn('Close', 'go', closeQ));
     q.append(row); document.body.appendChild(q);
     (q.querySelector('.wall-card') || row.lastChild).focus();
+  }
+
+  async function edit(id) {
+    closeQ(); note('Making a preview…');
+    const r = await api.wallRecentEdit(id);
+    showPreview(r);
+    if (r && r.ok && r.missing) note(r.missing > 1 ? `${r.missing} of its pictures were moved or deleted, so they’re left out` : 'One of its pictures was moved or deleted, so it’s left out');
   }
 
   window.Wall = { set, setMany, startWith, pick, recent, picking: () => !!picking, refreshBar: showBar };
