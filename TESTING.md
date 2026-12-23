@@ -30,6 +30,10 @@
 
 Before any manual round: `node check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.23.1 — Add more button
+
+- [ ] Preview buttons read Cancel · Add more · Shuffle · Set wallpaper. Add more turns adding on (editor folds, bar shows; reads "Done adding"); clicking a picture adds it; Esc or Done adding turns it off and the button reads "Add more" again.
+
 ## v1.23.0 — Saved for later (one list for every wallpaper)
 
 - [ ] First start: pictures set aside on earlier wallpapers appear under "Saved for later".
