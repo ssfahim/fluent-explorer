@@ -581,8 +581,8 @@ ipcMain.handle('fs:subdirs', async (_, dirPath) => {
       if (d.name.startsWith('.')) continue;
       if (d.isDirectory() || (d.isSymbolicLink() && await fs.promises.stat(path.join(dirPath, d.name)).then(s => s.isDirectory(), () => false))) out.push(d.name);
     }
-    return out.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
-  } catch { return []; }
+    return { ok: 1, names: out.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })) };
+  } catch (e) { return { ok: 0, error: e.code === 'EACCES' ? 'no permission to open it' : e.message }; }
 });
 
 ipcMain.handle('fs:listImages', async (_, dirPath) => {
@@ -1300,6 +1300,7 @@ const wallUrl = fp => 'localthumb://' + encodeURI(fp).replace(/#/g, '%23').repla
 let wallOwner = 0, wallAdding = false, wallGen = 0, wallLast = null;
 let wallQ = Promise.resolve();
 function wallOp(fn) { const run = wallQ.then(fn); wallQ = run.catch(() => {}); return run; }
+const wallMadeKey = (paths, focus) => JSON.stringify(paths.map(p => (focus && focus[p]) || null));
 async function wallPreview(paths, focus = {}, pool = paths) {
   pool = [...new Set([...paths, ...pool])];
   const gen = wallGen;
@@ -1311,9 +1312,12 @@ async function wallPreview(paths, focus = {}, pool = paths) {
       file = path.join(WALL_DIR, `preview-${Date.now()}.jpg`);
       r = await wallRun({ op: 'compose', paths, focus: paths.map(p => focus[p] || null), ...scr, out: file });
     }
-    if (gen !== wallGen) { if (file) fs.promises.unlink(file).catch(() => {}); return { ok: 0, cancelled: 1 }; }
+    const stale = () => { if (gen === wallGen) return false; if (file) fs.promises.unlink(file).catch(() => {}); return true; };
+    if (stale()) return { ok: 0, cancelled: 1 };
     await wallDropPreviews(file);
-    wallPending = { file, paths, pool, focus };
+    if (stale()) return { ok: 0, cancelled: 1 }; // Cancel/Set landed meanwhile: never bring it back
+    // `made`: the drags and zooms this picture was made with, so Set can tell it is out of date.
+    wallPending = { file, paths, pool, focus, made: wallMadeKey(paths, focus) };
     // Each picture's space, so the window can let the user drag it (none for one narrow picture).
     const cells = await Promise.all((r.cells || []).map(async (c, i) => ({ ...c, url: await resolveDisplayPath(paths[i]).then(wallUrl, () => null), path: paths[i] })));
     const on = new Set(paths); // on the wallpaper in its order, then the ones set aside
@@ -1349,7 +1353,12 @@ function wallChanged(ev, r) {
   wallBroadcast();
   return r;
 }
-function wallStart(ev) { wallGen++; wallOwner = ev.sender.id; wallAdding = false; }
+// The editor's window: if it closes, the edit stays and every other window offers "Edit it here".
+function wallOwn(wc) {
+  wallOwner = wc.id;
+  if (!wc.__wallWatch) { wc.__wallWatch = 1; wc.once('destroyed', () => { if (wallOwner === wc.id) { wallOwner = 0; wallBroadcast(); } }); }
+}
+function wallStart(ev) { wallGen++; wallOwn(ev.sender); wallAdding = false; }
 function wallEnd() { wallGen++; wallPending = null; wallOwner = 0; wallAdding = false; wallLast = null; wallBroadcast(); }
 ipcMain.handle('wall:inspect', async (_, p) => {
   try { const { w, h } = await wallDims(wallPath(p)); return { ok: 1, w, h, fills: w / h >= WW.FILLS }; }
@@ -1366,10 +1375,12 @@ ipcMain.handle('wall:preview', (ev, list, adding) => {
 });
 ipcMain.handle('wall:state', ev => wallState(ev.sender));
 // Show the edit in this window instead (the one it was in may be closed or on another screen).
-ipcMain.handle('wall:claim', ev => {
+ipcMain.handle('wall:claim', ev => wallOp(async () => {
   if (!wallPending || !wallLast) return { ok: 0, error: 'nothing is being edited' };
-  wallOwner = ev.sender.id; wallBroadcast(); return { ...wallLast };
-});
+  wallOwn(ev.sender); wallBroadcast();
+  const p = wallPending; // made again if drags/zooms were kept since the last picture
+  return p.file && p.made === wallMadeKey(p.paths, p.focus) ? { ...wallLast } : wallPreview(p.paths, p.focus, p.pool);
+}));
 ipcMain.handle('wall:adding', (_, on) => { if (wallPending) { wallAdding = !!on; wallBroadcast(); } return { ok: 1 }; });
 // Drags and zooms made in the editor, kept as they happen, so a picture added from another
 // window (which redraws the editor) doesn't undo them.
@@ -1379,7 +1390,8 @@ ipcMain.handle('wall:focus', (_, f) => {
 });
 // Pictures added from any window: clicked while adding, dragged onto the editor, right-click.
 // Only pictures that exist are taken; with no edit open, they start one in this window.
-ipcMain.handle('wall:addPaths', (ev, list) => wallOp(async () => {
+ipcMain.handle('wall:addPaths', (ev, list) => { const gen0 = wallGen, had = !!wallPending; return wallOp(async () => {
+  if (had && gen0 !== wallGen) return { ok: 0, cancelled: 1 }; // the edit it was for has ended
   const got = [];
   let bad = 0;
   for (const p of (Array.isArray(list) ? list : []).slice(0, 200)) {
@@ -1389,11 +1401,11 @@ ipcMain.handle('wall:addPaths', (ev, list) => wallOp(async () => {
   if (!wallPending) { wallStart(ev); wallPending = { file: null, paths: [], pool: [], focus: {} }; }
   const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, WALL_POOL);
   dbg({ event: 'wallpaper_add', added: a.added, skipped: a.skipped });
-  if (!a.added) return wallChanged(ev, { ...(wallLast || {}), ok: 1, added: 0, skipped: a.skipped, dup: a.dup, bad, poolMax: WALL_POOL });
+  if (!a.added) return { ok: 1, nochange: 1, added: 0, skipped: a.skipped, dup: a.dup, bad, poolMax: WALL_POOL }; // nothing to redraw
   const r = await wallPreview(a.paths, pend.focus, a.pool);
   if (r.ok) Object.assign(r, { added: a.added, skipped: a.skipped, dup: a.dup, bad });
   return wallChanged(ev, r);
-}));
+}); });
 ipcMain.handle('wall:shuffle', (ev, f) => wallOp(() => wallPending && wallPending.paths.length > 1
   ? wallPreview(wallShuffled(wallPending.paths), { ...wallPending.focus, ...wallFocus(wallPending.paths, f) }, wallPending.pool)
   : { ok: 0, error: 'no preview' }).then(r => wallChanged(ev, r)));
@@ -1431,7 +1443,8 @@ function addFromDialog(ev, got) {
   return wallOp(async () => {
     if (!wallPending) { wallStart(ev); wallPending = { file: null, paths: [], pool: [], focus: {} }; }
     const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, WALL_POOL);
-    const r = a.added ? await wallPreview(a.paths, pend.focus, a.pool) : { ...(wallLast || {}), ok: 1 };
+    if (!a.added) return { ok: 1, nochange: 1, added: 0, skipped: a.skipped, dup: a.dup, poolMax: WALL_POOL };
+    const r = await wallPreview(a.paths, pend.focus, a.pool);
     if (r.ok) Object.assign(r, { added: a.added, skipped: a.skipped, dup: a.dup });
     return wallChanged(ev, r);
   });
@@ -1447,7 +1460,7 @@ ipcMain.handle('wall:previewSet', (_, f) => wallOp(async () => {
   if (!pend) return { ok: 0, error: 'no preview' };
   if (!pend.paths.length) return { ok: 0, error: 'add a picture first' };
   const moved = wallFocus(pend.paths, f);
-  if (Object.keys(moved).length || !pend.file) {
+  if (Object.keys(moved).length || !pend.file || pend.made !== wallMadeKey(pend.paths, pend.focus)) {
     const r = await wallPreview(pend.paths, { ...pend.focus, ...moved }, pend.pool);
     if (!r.ok) return r;
     pend = wallPending;

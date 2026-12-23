@@ -127,8 +127,9 @@
   async function addPaths(paths) {
     const here = !ws || !!document.querySelector('.wall-pv');
     const r = await api.wallAddPaths(paths);
+    if (r && r.cancelled) return; // the edit ended meanwhile
     if (!r || !r.ok) { note('Not added: ' + ((r && r.error) || 'unknown error')); return; }
-    if (here) showPreview(r, { first: !document.querySelector('.wall-pv') });
+    if (here && !r.nochange) showPreview(r, { first: !document.querySelector('.wall-pv') });
     added(r);
   }
   function added(r) {
@@ -143,7 +144,7 @@
     const r = await api.wallAdd();
     if (!r || r.cancelled) return;
     if (!r.ok) { note('Not added: ' + (r.error || 'unknown error')); return; }
-    if (document.querySelector('.wall-pv') || (ws && ws.mine)) showPreview(r);
+    if (!r.nochange && (document.querySelector('.wall-pv') || (ws && ws.mine))) showPreview(r);
     added(r);
   }
   // SEE IT FIRST: the finished wallpaper, then Set (Enter), Shuffle (S, 2+ pictures) or Cancel (Esc).
@@ -175,7 +176,7 @@
     document.querySelectorAll('.wall-note').forEach(n => n.remove());
     if (!r.ok) { api.wallPreviewCancel(); note('Couldn’t make the wallpaper: ' + (r.error || 'unknown error')); return; }
     const q = el('div', 'wall-q wall-pv'), body = el('div', 'wall-bd');
-    if (pos.min || window.innerHeight < 600) q.classList.add('min');
+    if (pos.min || (!old && pos.min == null && window.innerHeight < 600)) q.classList.add('min'); // short window: folded the first time only
     // Title bar: drag to move, ▾/▴ to fold, × = Cancel.
     const hd = el('div', 'wall-hd'), fold = btn(q.classList.contains('min') ? '▴' : '▾', '', () => {
       q.classList.toggle('min'); fold.textContent = q.classList.contains('min') ? '▴' : '▾'; autoFolded = false; panelSave(q);
@@ -387,7 +388,7 @@
       if (pv) { pv.classList.remove('min'); const f = pv.querySelector('.wall-hd button'); if (f) f.textContent = '▾'; }
     }
     ws = s;
-    if (!s || !s.mine) { if (!s) closePanel(); } // ended (set or cancelled) in any window
+    if (!s || !s.mine) closePanel(); // ended, or now shown in another window (that one drives it)
     const add = document.querySelector('.wall-pv .wall-th.add');
     if (add) add.classList.toggle('on', !!(s && s.adding));
     showBar();

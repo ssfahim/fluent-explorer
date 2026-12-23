@@ -885,11 +885,13 @@ document.getElementById('abar').addEventListener('click',async e=>{
   const sp=e.target.closest('.psep');if(!sp)return;
   e.stopPropagation();
   if(sp.dataset.close){delete sp.dataset.close;closeSep();hideCtx();return}
-  closeSep();
-  const dir=sp.dataset.dir,names=await api.subdirs(dir);
+  closeSep();sepOpen=sp; // claimed now: a slower answer for an earlier › is dropped below
+  const dir=sp.dataset.dir,r=await api.subdirs(dir);
+  if(sepOpen!==sp||!sp.isConnected)return;
+  const names=r&&r.ok?r.names:[];
   const here=ct().path,next=here.startsWith(dir==='/'?'/':dir+'/')?here.slice(dir==='/'?1:dir.length+1).split('/')[0]:'';
   const join=n=>(dir==='/'?'':dir)+'/'+n;
-  const m=fillCtx(names.length?names.map(n=>['📁 '+n,()=>{hideCtx();closeSep();nav(join(n))}]):[['(no folders)',()=>{hideCtx();closeSep()}]]);
+  const m=fillCtx(names.length?names.map(n=>['📁 '+n,()=>{hideCtx();closeSep();nav(join(n))}]):[[r&&!r.ok?'Can’t open it: '+r.error:'(no folders)',()=>{hideCtx();closeSep()}]]);
   m.classList.add('scroll');
   if(next)for(const b of m.querySelectorAll('.ci'))if(b.textContent==='📁 '+next){b.style.fontWeight='600';setTimeout(()=>b.scrollIntoView({block:'nearest'}),0);break}
   const r=sp.getBoundingClientRect();

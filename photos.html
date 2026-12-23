@@ -892,7 +892,11 @@ document.addEventListener('drop', async e => {
 // ═══ KEYBOARD ═══
 document.addEventListener('keydown', e => {
   // Ctrl+W closes the Photos window, like the ✕ (Explorer uses it to close a tab).
-  if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&(e.key==='w'||e.key==='W')){ e.preventDefault(); api.winClose(); return; }
+  if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&(e.key==='w'||e.key==='W')&&!(e.target.closest&&e.target.closest('input,textarea,[contenteditable]'))){
+    e.preventDefault();
+    if(ed&&ed.ops.length){ exitEdit(); return; } // unsaved edits: ask first ("Discard your edits?"), never lose them
+    api.winClose(); return;
+  }
   if(e.key==='F11'){ e.preventDefault(); toggleFullScreen(); return; }
   if(e.key==='Escape' && isFS && mode!=='viewer'){ exitFullScreen(); return; }
   if(mode==='viewer' && ed){ edKey(e); return; }
