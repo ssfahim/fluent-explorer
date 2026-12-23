@@ -11,8 +11,16 @@
 .wall-note{bottom:28px;padding:9px 16px;pointer-events:none}
 .wall-q button,.wall-bar button{height:30px;padding:0 14px;border-radius:6px;border:0;color:#fff;background:rgba(255,255,255,.1);cursor:pointer;font:inherit}
 .wall-q button:hover,.wall-bar button:hover{background:rgba(255,255,255,.18)}
-.wall-pv{max-width:88vw}.wall-stage{position:relative;width:fit-content;margin:0 auto 12px;border-radius:6px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.5)}
-.wall-stage>img{display:block;max-width:82vw;max-height:62vh}
+.wall-q.wall-pv{transform:none;left:auto;top:auto;padding:0;width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100vh - 24px);overflow:auto;display:flex;flex-direction:column}
+.wall-hd{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;cursor:move;user-select:none;border-bottom:1px solid rgba(255,255,255,.08);position:sticky;top:0;background:rgba(32,32,32,.98);z-index:3}
+.wall-hd b{flex:1;font-weight:600}.wall-q .wall-hd button{height:26px;width:30px;padding:0}
+.wall-bd{padding:12px 14px}
+.wall-pv.min .wall-stage,.wall-pv.min .wall-txt,.wall-pv.min .wall-bd>.row{display:none}
+.wall-pv.drop{outline:2px dashed #0078d4;outline-offset:-2px}
+.wall-stage{position:relative;width:fit-content;margin:0 auto 12px;border-radius:6px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.5)}
+.wall-stage>img{display:block;max-width:100%;max-height:38vh}
+.wall-empty{padding:28px 16px;margin-bottom:12px;border:2px dashed rgba(255,255,255,.2);border-radius:8px;text-align:center;color:rgba(255,255,255,.7);line-height:1.5}
+.wall-th.add.on{outline:2px solid #0078d4;color:#fff;background:rgba(0,120,212,.25)}
 .wall-cell{position:absolute;overflow:hidden;cursor:grab;touch-action:none}.wall-cell:active{cursor:grabbing}
 .wall-cell:hover{outline:2px solid #0078d4;outline-offset:-2px;z-index:1}
 .wall-cell img{position:absolute;max-width:none;pointer-events:none;user-select:none}
@@ -43,7 +51,7 @@
 .wall-q button.go,.wall-bar button.go{background:#0078d4}.wall-q button.go:hover,.wall-bar button.go:hover{background:#1484da}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
-  let picking = null; // {name} while a first picture waits for its partner
+  let ws = null; // the wallpaper being edited, from main: {editing, mine, adding, count, poolCount, max, poolMax}
   let noteTmr = 0;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, fn) => { const b = el('button', cls, text); b.onclick = fn; return b; };
@@ -53,7 +61,8 @@
     const n = el('div', 'wall-note', text); document.body.appendChild(n);
     clearTimeout(noteTmr); noteTmr = setTimeout(() => n.remove(), 3500);
   }
-  const closeQ = () => document.querySelectorAll('.wall-q').forEach(q => q.remove());
+  const closeQ = () => document.querySelectorAll('.wall-q:not(.wall-pv)').forEach(q => q.remove()); // questions, Recent
+  const closePanel = () => document.querySelectorAll('.wall-pv').forEach(q => q.remove());
   async function apply(promise, done) {
     note('Setting the wallpaper…');
     const r = await promise;
@@ -69,7 +78,7 @@
     row.append(
       btn('Cancel', '', closeQ),
       btn('Use it alone', '', () => { closeQ(); preview([path]); }),
-      btn('Pick more to go beside it', 'go', async () => { closeQ(); const r = await api.wallPickStart(path); if (!r || !r.ok) note('Couldn’t start: ' + ((r && r.error) || 'unknown error')); })
+      btn('Pick more to go beside it', 'go', () => { closeQ(); startWith(path); })
     );
     q.appendChild(row); document.body.appendChild(q);
     row.lastChild.focus();
@@ -77,61 +86,139 @@
 
   async function set(path) {
     if (!path) return;
+    if (ws && ws.adding) { pick(path); return; } // W in Photos while adding: add the one shown
     const i = await api.wallInspect(path);
     if (!i || !i.ok) { note('Can’t use this picture: ' + ((i && i.error) || 'unreadable')); return; }
     if (i.fills) { preview([path]); return; }
     ask(path, i.w === i.h || Math.abs(i.w - i.h) / Math.max(i.w, i.h) < 0.05 ? 'square' : i.w > i.h ? 'not wide enough' : 'portrait');
   }
 
-  // Pictures for a shared wallpaper are picked one click at a time, in any Fluent window.
+  // ADDING: while on, a click on a picture in ANY Fluent window adds it to the wallpaper being
+  // edited (and so does dragging it onto the editor, or right-click). The bar says so, in every
+  // window, with Browse… for folders no Fluent window shows.
   function showBar() {
     document.querySelectorAll('.wall-bar').forEach(b => b.remove());
-    if (!picking) return;
-    const bar = el('div', 'wall-bar'), n = picking.count || 1, max = picking.max || 24;
-    bar.appendChild(el('span', null, n >= max
-      ? `${n} picked (the most) — set it`
-      : `${n} picked — click ${n < 2 ? 'a picture' : 'more pictures'} to add (up to ${max})`));
-    if (typeof window.wallCurrent === 'function' && n < max) // Photos: the picture on screen
-      bar.appendChild(btn('Add the one shown', '', () => { const c = window.wallCurrent(); if (c) pick(c); else note('Open a picture first, or click one in the gallery'); }));
-    const go = btn(`Set wallpaper (${n})`, 'go', done); go.disabled = n < 2; if (n < 2) go.style.opacity = '.45';
-    bar.append(go, btn('Undo last', '', () => api.wallPickUndo()), btn('Cancel', '', () => api.wallPickCancel()));
+    if (!ws) return;
+    const bar = el('div', 'wall-bar');
+    if (ws.adding) {
+      bar.appendChild(el('span', null, `Adding pictures: click them, or drag them onto the wallpaper · ${ws.count} on it, ${ws.poolCount} in all (up to ${ws.poolMax})`));
+      if (typeof window.wallCurrent === 'function') // Photos: the picture on screen
+        bar.appendChild(btn('Add the one shown', '', () => { const c = window.wallCurrent(); if (c) pick(c); else note('Open a picture first, or click one in the gallery'); }));
+      bar.append(btn('Browse…', '', browse), btn('Done adding', 'go', () => setAdding(false)));
+    } else if (!ws.mine && !document.querySelector('.wall-pv')) {
+      bar.appendChild(el('span', null, 'A wallpaper is being edited in another Fluent window'));
+      bar.append(btn('Edit it here', 'go', async () => { const r = await api.wallClaim(); if (r && r.ok) showPreview(r, { first: true }); }));
+    } else return;
     document.body.appendChild(bar);
   }
-  async function pick(path) {
-    if (!picking || !path) return false;
-    const r = await api.wallPickAdd(path);
-    if (!r || !r.ok) note('Not added: ' + ((r && r.error) || 'unknown error'));
-    return true; // the click was a pick either way; never also select or open it
+  function setAdding(on) {
+    api.wallAdding(on);
+    if (on) { const pv = document.querySelector('.wall-pv'); if (pv) { pv.classList.add('min'); panelSave(pv); } }
   }
-  async function done() {
-    if (!picking || picking.count < 2) return;
-    const r = await api.wallPickDone();
-    if (r && r.ok) preview(r.paths); else note('Couldn’t finish: ' + ((r && r.error) || 'unknown error'));
+  async function pick(path) {
+    if (!ws || !ws.adding || !path) return false;
+    addPaths([path]);
+    return true; // the click was a pick; never also select or open it
+  }
+  // Add pictures to the wallpaper being edited (or start one here). The window that shows the
+  // editor redraws it: this one from the answer, another from main's wall:updated.
+  async function addPaths(paths) {
+    const here = !ws || !!document.querySelector('.wall-pv');
+    const r = await api.wallAddPaths(paths);
+    if (!r || !r.ok) { note('Not added: ' + ((r && r.error) || 'unknown error')); return; }
+    if (here) showPreview(r, { first: !document.querySelector('.wall-pv') });
+    added(r);
+  }
+  function added(r) {
+    if (!r || r.added == null) return;
+    const parts = [r.added ? `Added ${r.added}` : 'Nothing added'];
+    if (r.dup) parts.push(`${r.dup} already in it`);
+    if (r.skipped) parts.push(`${r.skipped} not added: ${r.poolMax || 24} is the most`);
+    if (r.bad) parts.push(`${r.bad} not a picture`);
+    note(parts.join(' · '));
+  }
+  async function browse() {
+    const r = await api.wallAdd();
+    if (!r || r.cancelled) return;
+    if (!r.ok) { note('Not added: ' + (r.error || 'unknown error')); return; }
+    if (document.querySelector('.wall-pv') || (ws && ws.mine)) showPreview(r);
+    added(r);
   }
   // SEE IT FIRST: the finished wallpaper, then Set (Enter), Shuffle (S, 2+ pictures) or Cancel (Esc).
-  async function preview(paths) {
+  async function preview(paths, adding) {
+    if (ws && !confirm('Another wallpaper is being edited. Drop it and start this one?')) return;
     note('Making a preview…');
-    showPreview(await api.wallPreview(paths));
+    const r = await api.wallPreview(paths, adding);
+    showPreview(r, { first: true });
+    return r;
   }
-  function showPreview(r) {
-    closeQ();
+  // THE EDITOR: a panel that floats over the window instead of covering it. Drag its title bar
+  // to move it, ▾ to fold it down to the pictures row, so the folder behind stays usable. Where
+  // it sits and whether it is folded are kept (localStorage) and survive every redraw.
+  const PANEL_KEY = 'wallPanel';
+  function panelLoad() { try { return JSON.parse(localStorage.getItem(PANEL_KEY) || '{}'); } catch { return {}; } }
+  function panelSave(pv) { try { localStorage.setItem(PANEL_KEY, JSON.stringify({ x: pv.offsetLeft, y: pv.offsetTop, min: pv.classList.contains('min') })); } catch {} }
+  function panelPlace(pv, x, y) {
+    const w = pv.offsetWidth || 560, h = pv.offsetHeight || 200;
+    pv.style.left = Math.max(8, Math.min(window.innerWidth - Math.min(w, window.innerWidth - 16) - 8, x)) + 'px';
+    pv.style.top = Math.max(8, Math.min(window.innerHeight - Math.min(h, 120) - 8, y)) + 'px';
+  }
+  window.addEventListener('resize', () => { const pv = document.querySelector('.wall-pv'); if (pv) panelPlace(pv, pv.offsetLeft, pv.offsetTop); });
+  function showPreview(r, opts = {}) {
+    if (!r || r.cancelled) return;
+    const old = document.querySelector('.wall-pv');
+    const hadFocus = old && old.contains(document.activeElement);
+    const pos = old ? { x: old.offsetLeft, y: old.offsetTop, min: old.classList.contains('min') } : panelLoad();
+    closeQ(); closePanel();
     document.querySelectorAll('.wall-note').forEach(n => n.remove());
-    if (!r || !r.ok) { api.wallPreviewCancel(); note('Couldn’t make the wallpaper: ' + ((r && r.error) || 'unknown error')); return; }
-    const q = el('div', 'wall-q wall-pv'), img = el('img');
-    img.src = r.url; img.alt = 'Wallpaper preview';
+    if (!r.ok) { api.wallPreviewCancel(); note('Couldn’t make the wallpaper: ' + (r.error || 'unknown error')); return; }
+    const q = el('div', 'wall-q wall-pv'), body = el('div', 'wall-bd');
+    if (pos.min || window.innerHeight < 600) q.classList.add('min');
+    // Title bar: drag to move, ▾/▴ to fold, × = Cancel.
+    const hd = el('div', 'wall-hd'), fold = btn(q.classList.contains('min') ? '▴' : '▾', '', () => {
+      q.classList.toggle('min'); fold.textContent = q.classList.contains('min') ? '▴' : '▾'; panelSave(q);
+    });
+    fold.title = 'Fold it down to the pictures, or open it up';
+    const x = btn('×', '', cancelPreview); x.title = 'Cancel (Esc)';
+    hd.append(el('b', null, r.count ? `Wallpaper · ${r.count} picture${r.count > 1 ? 's' : ''}` : 'New wallpaper'), fold, x);
+    hd.onpointerdown = e => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      e.preventDefault(); hd.setPointerCapture(e.pointerId);
+      const dx = e.clientX - q.offsetLeft, dy = e.clientY - q.offsetTop;
+      hd.onpointermove = m => panelPlace(q, m.clientX - dx, m.clientY - dy);
+      hd.onpointerup = hd.onpointercancel = () => { hd.onpointermove = hd.onpointerup = hd.onpointercancel = null; panelSave(q); };
+    };
+    // Pictures dragged in from another app (or another Fluent window's drag-out).
+    q.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; q.classList.add('drop'); });
+    q.addEventListener('dragleave', e => { if (!q.contains(e.relatedTarget)) q.classList.remove('drop'); });
+    q.addEventListener('drop', e => {
+      e.preventDefault(); e.stopPropagation(); q.classList.remove('drop');
+      const paths = [...(e.dataTransfer.files || [])].map(f => api.pathForFile(f)).filter(Boolean);
+      if (paths.length) addPaths(paths);
+    });
     moved = {};
-    const wrap = el('div', 'wall-stage'); wrap.appendChild(img);
-    const n = cells(wrap, r);
-    q.appendChild(wrap);
-    if ((r.pics || []).length) strip(q, r);
-    q.append(el('p', null, (r.count > 1 ? `Your wallpaper with ${r.count} pictures${aside(r)}. Drag the small ones to reorder, × to set one aside, or Shuffle.` : `Your wallpaper${aside(r)}.`)
+    let n = 0;
+    if (r.url) {
+      const img = el('img'); img.src = r.url; img.alt = 'Wallpaper preview';
+      const wrap = el('div', 'wall-stage'); wrap.appendChild(img);
+      n = cells(wrap, r);
+      body.appendChild(wrap);
+    } else body.appendChild(el('div', 'wall-empty', 'No pictures yet. Click pictures in Fluent to add them, or drag them here.'));
+    if ((r.pics || []).length || !r.count) strip(body, r);
+    body.append(el('p', 'wall-txt', (r.count > 1 ? `Your wallpaper with ${r.count} pictures${aside(r)}. Drag the small ones to reorder, × to set one aside, or Shuffle.` : `Your wallpaper${aside(r)}.`)
       + (n ? ` Drag ${r.count > 1 ? 'a picture' : 'it'} to move it; scroll on it (or + −) to zoom in or out.` : '')));
     const row = el('div', 'row');
     row.append(btn('Cancel', '', cancelPreview));
     if (r.count > 1) row.append(btn('Shuffle', '', shuffle));
-    row.append(btn('Set wallpaper', 'go', setPreview));
-    q.appendChild(row); document.body.appendChild(q);
-    row.lastChild.focus();
+    const go = btn('Set wallpaper', 'go', setPreview); go.disabled = !r.count; if (!r.count) go.style.opacity = '.45';
+    row.append(go);
+    body.appendChild(row);
+    q.append(hd, body); document.body.appendChild(q);
+    if (pos.x == null) panelPlace(q, window.innerWidth - q.offsetWidth - 16, 56); else panelPlace(q, pos.x, pos.y);
+    // Focus only on opening (or if it was already here): a picture added from another window
+    // must not leave Enter waiting to set the wallpaper.
+    if (opts.first || hadFocus) (r.count ? go : hd.querySelector('button')).focus();
+    showBar();
   }
   // DRAG AND ZOOM: each picture gets a layer over its space in the preview, showing the same
   // picture at the same place. Dragging moves it inside its space; the wheel (or + −) zooms it,
@@ -156,6 +243,7 @@
       const keep = () => {
         const dx = c.w - c.sw * z, dy = c.h - c.sh * z;
         moved[c.path] = { fx: Math.abs(dx) > 0.5 ? X / dx : 0.5, fy: Math.abs(dy) > 0.5 ? Y / dy : 0.5, z };
+        api.wallFocus({ [c.path]: moved[c.path] }); // kept in main too, so an add elsewhere keeps it
       };
       const zoomTo = (z2, mx = c.w / 2, my = c.h / 2) => { // mx/my: the point that stays put
         z2 = Math.min(ZMAX, Math.max(zMin, z2)); if (Math.abs(z2 - z) < 1e-6) return;
@@ -198,7 +286,7 @@
   // and drop: the windows treat a drop as files arriving.
   const aside = r => { const k = (r.pics || []).filter(p => !p.on).length; return k ? `, ${k} set aside` : ''; };
   function strip(q, r) {
-    const pics = r.pics, max = r.max || 10;
+    const pics = r.pics || [], max = r.max || 10;
     const order = pics.filter(p => p.on).map(p => p.path), all = pics.map(p => p.path);
     const row = el('div', 'wall-strip'), off = el('div', 'wall-strip');
     const thumb = (p, cls, tip) => {
@@ -232,8 +320,9 @@
       row.appendChild(th);
     });
     if (all.length < (r.poolMax || 24)) {
-      const add = el('div', 'wall-th add', '＋'); add.title = 'Add pictures from anywhere';
-      add.onclick = () => recompose(() => api.wallAdd(moved), true);
+      const add = el('div', 'wall-th add' + (ws && ws.adding ? ' on' : ''), '＋');
+      add.title = ws && ws.adding ? 'Adding: click pictures in Fluent, or drag them here. Click to stop.' : 'Add pictures: click them in Fluent, or drag them here';
+      add.onclick = () => setAdding(!(ws && ws.adding));
       row.appendChild(add);
     }
     q.append(el('p', 'wall-sub', `On the wallpaper (up to ${max})`), row);
@@ -269,17 +358,17 @@
     } finally { pvBusy = false; }
   }
   const shuffle = () => recompose(() => api.wallShuffle(moved));
-  function cancelPreview() { closeQ(); if (pvBusy) pvCancelled = true; else api.wallPreviewCancel(); }
+  function cancelPreview() { closePanel(); if (pvBusy) pvCancelled = true; else api.wallPreviewCancel(); }
   function setPreview() {
     if (pvBusy) return;
-    closeQ();
+    closePanel();
     apply(api.wallPreviewSet(moved), 'Wallpaper set');
   }
   // Start a shared wallpaper with this picture, whatever its shape.
   async function startWith(path) {
     if (!path) return;
-    const r = await api.wallPickStart(path);
-    if (!r || !r.ok) note('Couldn’t start: ' + ((r && r.error) || 'unknown error'));
+    const r = await preview([path], true);
+    if (r && r.ok) setAdding(true);
   }
   // Several pictures at once (Explorer's selection).
   function setMany(paths) {
@@ -289,21 +378,40 @@
     preview(list);
   }
 
-  api.onWallPicking(s => { picking = s; showBar(); });
-  api.wallPickState().then(s => { picking = s; showBar(); }); // a window opened while picking
-  // Esc answers the question or ends the pick before the window's own keys see it.
-  // While the question is open it owns the keyboard (Enter must not also open the selected file).
+  function onState(s) {
+    ws = s;
+    if (!s || !s.mine) { if (!s) closePanel(); } // ended (set or cancelled) in any window
+    const add = document.querySelector('.wall-pv .wall-th.add');
+    if (add) add.classList.toggle('on', !!(s && s.adding));
+    showBar();
+  }
+  api.onWallState(onState);
+  api.wallState().then(onState); // a window opened while editing
+  api.onWallUpdated(r => { if (document.querySelector('.wall-pv') || (ws && ws.mine)) showPreview(r); });
+  // KEYS. A question or Recent owns the keyboard (Enter must not also open the selected file).
+  // The editor only takes keys while focus is inside it: it floats over a window that stays in
+  // use, so typing in the folder behind it must keep working. Esc while adding stops adding.
+  const inField = t => t && t.closest && t.closest('input,textarea,select,[contenteditable]');
   document.addEventListener('keydown', e => {
-    const q = document.querySelector('.wall-q');
+    const q = document.querySelector('.wall-q:not(.wall-pv)');
     if (q) {
       if (e.key === 'Tab') return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (e.key === 'Escape') { if (q.classList.contains('wall-pv')) cancelPreview(); else closeQ(); }
-      else if ((e.key === 's' || e.key === 'S') && q.classList.contains('wall-pv') && !e.ctrlKey && !e.metaKey) shuffle();
+      if (e.key === 'Escape') closeQ();
       else if (e.key === 'Enter') { const f = q.contains(document.activeElement) ? document.activeElement : q.querySelector('.go'); f && f.click(); }
-    } else if (picking && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); api.wallPickCancel(); }
-    // A focused button or text field keeps its own Enter.
-    else if (picking && e.key === 'Enter' && !document.querySelector('#cbar,#dbar') && !(e.target.closest && e.target.closest('button,input,textarea,select,[contenteditable]'))) { e.preventDefault(); e.stopImmediatePropagation(); done(); }
+      return;
+    }
+    const pv = document.querySelector('.wall-pv');
+    if (pv && pv.contains(document.activeElement)) {
+      if (e.key === 'Tab') return;
+      e.stopImmediatePropagation(); // the folder behind must not act on keys meant for the editor
+      if (e.key === 'Escape') { e.preventDefault(); cancelPreview(); }
+      else if ((e.key === 's' || e.key === 'S') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); shuffle(); }
+      return; // Enter/Space: the focused button's own
+    }
+    if (ws && ws.adding && e.key === 'Escape' && !inField(e.target) && !document.querySelector('#cbar,#dbar')) {
+      e.preventDefault(); e.stopImmediatePropagation(); setAdding(false);
+    }
   }, true);
 
   // RECENT WALLPAPERS: every wallpaper set before. Click one to set it again; ✎ opens it as a
@@ -321,9 +429,9 @@
       : r.now.id && r.now.canEdit ? `Made here from ${r.now.count} picture${r.now.count > 1 ? 's' : ''}. Change its pictures, order, crop or zoom.`
       : r.now.id ? 'Its pictures were moved or deleted, so it can’t be changed.' : 'Not set from Fluent, so its pictures aren’t known.'));
     if (r.now && r.now.id && r.now.canEdit) side.appendChild(btn('✎ Edit it', 'go', () => edit(r.now.id)));
-    side.appendChild(btn('＋ New wallpaper…', r.now && r.now.canEdit ? '' : 'go', async () => {
-      closeQ(); const x = await api.wallNew();
-      if (x && x.cancelled) recent(); else showPreview(x);
+    side.appendChild(btn('＋ New wallpaper', r.now && r.now.canEdit ? '' : 'go', async () => {
+      if (ws && !confirm('Another wallpaper is being edited. Drop it and start a new one?')) return;
+      closeQ(); showPreview(await api.wallNew(), { first: true }); setAdding(true);
     }));
     now.appendChild(side); q.appendChild(now);
     q.append(el('h3', null, 'Recent wallpapers'));
@@ -360,13 +468,14 @@
   }
 
   async function edit(id) {
+    if (ws && !confirm('Another wallpaper is being edited. Drop it and open this one?')) return;
     closeQ(); note('Making a preview…');
     const r = await api.wallRecentEdit(id);
-    showPreview(r);
+    showPreview(r, { first: true });
     if (r && r.ok && r.missing) note(r.missing > 1 ? `${r.missing} of its pictures were moved or deleted, so they’re left out` : 'One of its pictures was moved or deleted, so it’s left out');
   }
 
-  window.Wall = { set, setMany, startWith, pick, recent, picking: () => !!picking, refreshBar: showBar };
+  window.Wall = { set, setMany, startWith, pick, addPaths, recent, picking: () => !!(ws && ws.adding), editing: () => !!ws, refreshBar: showBar };
 
   // Go to source: open the page/post a picture was saved from (see main.js, GO TO SOURCE).
   window.openSource = async path => {

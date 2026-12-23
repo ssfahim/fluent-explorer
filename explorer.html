@@ -343,7 +343,7 @@ function renderTB(){
     <button class="tb" onclick="renameSel()">✏️</button><button class="tb" onclick="deleteSel()">🗑️</button><div class="sp"></div>
     <button class="tb" onclick="api.openTerminal(ct().path)">🖥️</button>
     <button class="tb" onclick="openPhotosGallery()">🖼️ Photos</button>
-    <button class="tb" onclick="Wall.recent()" title="Recent wallpapers: set one again">🖥️ Wallpapers</button>
+    <button class="tb" onclick="Wall.recent()" title="Your wallpaper now, recent ones, or a new one">🌄 Wallpapers</button>
     <button class="tb${splitOn?' a':''}" onclick="toggleSplit()" title="Split view (two panes side by side)">⊟⊟ Split</button><div style="flex:1"></div>
     <select onchange="setIconSize(this.value)" title="Icon size">
       <option value="sm"${iconSize==='sm'?' selected':''}>Small</option>
@@ -928,6 +928,7 @@ document.addEventListener('mousemove',e=>{
       const el=document.elementFromPoint(e.clientX,e.clientY);
       const tile=el&&el.closest('.gi,.li,.ti');
       clearDropHi();
+      const pv=document.querySelector('.wall-pv');if(pv)pv.classList.toggle('drop',!!(el&&pv.contains(el))); // onto the wallpaper editor
       if(tile&&tile.getAttribute('data-isdir')==='1'&&tile.getAttribute('data-path')!==dragState.srcPath){tile.classList.add('dov');dragState.dropTile=tile;}
       else dragState.dropTile=null;
     }
@@ -953,6 +954,12 @@ document.addEventListener('mouseup',async e=>{
   const st=dragState;dragState=null;document.body.style.cursor='';clearDropHi();
   if(!st.active)return; // a click, not a drag — let selection handle it
   dragJustHappened=true;setTimeout(()=>dragJustHappened=false,0);
+  // Dropped on the wallpaper editor: ADD the picture(s) to it. Never a move or copy.
+  const pv=document.querySelector('.wall-pv');if(pv)pv.classList.remove('drop');
+  const over=document.elementFromPoint(e.clientX,e.clientY);
+  if(pv&&over&&pv.contains(over)&&window.Wall){const t=tabOfPane(panes[st.srcPaneIdx]);
+    const ps=t&&t.sel.has(st.srcName)?t.filtered.filter(x=>t.sel.has(x.name)&&x.isImage).map(x=>x.path):[st.srcPath];
+    Wall.addPaths(ps);return}
   // Destination: a folder tile under the cursor, else the pane under the cursor (its current folder).
   let dest=null,destPaneIdx=-1;
   if(st.dropTile){dest=st.dropTile.getAttribute('data-path');}
@@ -992,6 +999,7 @@ const m=fillCtx([
   ['📂 Open',()=>{openItem(path,isDir,isImage);hideCtx()}],
   isDir&&['📑 Open in New Tab',()=>{addTab(path);hideCtx()}],
   isImage&&['🖼️ View in Photos',()=>{openItem(path,false,true);hideCtx()}],
+  isImage&&window.Wall&&Wall.editing()&&(selImgs.length>=2&&selImgs.includes(path)?[`➕ Add ${selImgs.length} pictures to the wallpaper being edited`,()=>{hideCtx();Wall.addPaths(selImgs)}]:['➕ Add to the wallpaper being edited',()=>{hideCtx();Wall.addPaths([path])}]),
   isImage&&selImgs.length>=2&&selImgs.includes(path)&&[`🖥️ Set ${selImgs.length} pictures as wallpaper`,()=>{hideCtx();Wall.setMany(selImgs)}],
   isImage&&['🖥️ Set as wallpaper',()=>{hideCtx();Wall.set(path)}],
   isImage&&['🧩 Wallpaper with several pictures…',()=>{hideCtx();Wall.startWith(path)}],
