@@ -109,9 +109,10 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   colour, undo/redo, then **Save copy** writes `<name>-edited.<ext>` next to the original (which is
   never touched). Full resolution. **R** turns the picture (in edit mode too); **Ctrl+S** in the
   viewer saves a turned picture as a copy straight away.
-- **Set as wallpaper.** Right-click a picture (or 🖥 / **W** in Photos). A wide picture is set
-  straight away. A square or portrait one asks: use it alone (in the middle, on black) or pick a
-  second picture, by clicking it in any Fluent window, to put beside it. Up to 10 pictures can
+- **Set as wallpaper.** Right-click a picture (or 🖥 / **W** in Photos). It asks first: use it
+  alone (a wide one fills the screen; a square or portrait one sits in the middle, on black), put
+  it with other pictures (picked by clicking them in any Fluent window), or, while a wallpaper is
+  being edited, add it to that one. Up to 10 pictures can
   share one wallpaper: keep clicking, or select several in Explorer and right-click → "Set N
   pictures as wallpaper". They are laid out in 1–3 rows, each picture's width following its shape,
   so as little as possible is cut off. The finished wallpaper is shown first: Set it, Shuffle the order, or Cancel.
@@ -121,17 +122,19 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   order, or × to set it aside. Up to 24 pictures can be chosen at once: 10 go on the wallpaper,
   the rest wait under "Set aside" (click one to put it on, × to drop it). ＋ adds pictures from
   anywhere, starting in the folder most of them came from.
-- **The wallpaper editor floats.** It sits over the window instead of covering it: drag its
-  title bar to move it, ▾ to fold it down to the pictures row. ＋ turns on *adding*: click
-  pictures in any Fluent window (Explorer or Photos) to add them, or drag them onto the editor
-  (from Explorer, Nemo or the desktop), or right-click → "Add to the wallpaper being edited".
-  Browse… on the bar opens the system file dialog for a folder no Fluent window shows. Esc or
-  Done adding stops; the editor opens back up. Keys only reach the editor while it has focus.
+- **The wallpaper editor has its own window.** It opens maximized the first time, then where
+  you left it; closing it (or Cancel, or Ctrl+W) drops the edit. ＋ or Add more turns on *adding*:
+  click pictures in Explorer or Photos to add them, or drag them onto the wallpaper window (from
+  Explorer, a whole selection at once, or Nemo or the desktop), or right-click → "Add to the
+  wallpaper being edited". Browse… opens the system file dialog for a folder no Fluent window
+  shows. Esc or Done adding stops. **Ctrl+click** any picture in the window to see the picture
+  itself full size (click it for actual size, ← → for the others, Esc to close).
 - **Saved for later.** One list of pictures shared by every wallpaper (up to 2000), kept in
   `~/.local/share/fluent-explorer/wallpapers/saved.json`. Anything taken off a wallpaper (× or
   drag it down), anything past the first 10 you pick, and anything you right-click → "Save for a
-  wallpaper later" in Explorer goes in, and stays until you remove it with ×. Every editor lists
-  them under the wallpaper: click one, or drag it up to the place you want, to put it on.
+  wallpaper later" in Explorer goes in, and stays until you remove it with ×. The editor lists
+  them in a grid under the wallpaper (Size sets how big): click one, or drag it up to the place
+  you want, to put it on; drag one among the others to sort the list, and it stays sorted.
 - **Folder arrows in the address bar.** Each › after a folder lists the folders inside it, like
   Windows: click one to jump there.
 - **Ctrl+W** closes the Photos window.
@@ -140,7 +143,8 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   anywhere.
 - **Recent wallpapers.** 🖥️ Wallpapers in the Explorer toolbar (🗂 in Photos) lists every wallpaper
   you have set, newest use first. Click one to set it again; ✎ reopens it as a preview to drag or
-  shuffle its pictures; 🗑 moves it to the Trash. They live in `~/.local/share/fluent-explorer/wallpapers`.
+  shuffle its pictures; 🗑 moves it to the Trash. ◀ Older / Newer ▶ (or ← →) at the top step
+  through them in the order they were made, whatever was set since. They live in `~/.local/share/fluent-explorer/wallpapers`.
 - **Go to source.** Right-click a picture (or 🔗 in Photos) to open the page it was saved from,
   when the tool that saved it wrote a line to `~/.local/share/image-sources/sources.jsonl`
   (`{"sha256": "<hex of the file>", "url": "https://..."}`, one per line, later lines win).

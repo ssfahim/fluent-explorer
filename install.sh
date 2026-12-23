@@ -33,7 +33,7 @@ echo "  ✓ ffmpeg, smbclient, cifs-utils, clipboard tools"
 echo "[3/5] Copying files..."
 DIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$APP"
-for f in package.json main.js preload.js thumb-worker.js wallpaper-ui.js wall-layout.js wall-worker.js explorer.html photos.html icon.svg icon-explorer.png icon-photos.png uninstall.sh LICENSE README.md; do
+for f in package.json main.js preload.js thumb-worker.js wallpaper-ui.js wall-layout.js wall-worker.js explorer.html photos.html wallpaper.html icon.svg icon-explorer.png icon-photos.png uninstall.sh LICENSE README.md; do
   [ -f "$DIR/$f" ] && cp "$DIR/$f" "$APP/"
 done
 

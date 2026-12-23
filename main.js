@@ -1128,7 +1128,7 @@ async function wallInput(fp) {
 // The picture work runs in a system Node process (wall-worker.js): decoding pictures inside
 // Electron crashed the whole app (SIGTRAP). With no `node`, it runs here one job at a time.
 const WW = require('./wall-worker');
-const { wallOrder, wallHomeDir, wallAdd, wallSavedMerge } = require('./wall-layout');
+const { wallOrder, wallHomeDir, wallAdd, wallSavedMerge, wallMove } = require('./wall-layout');
 async function wallRun(req) {
   const nodeBin = findNode();
   if (nodeBin) {
@@ -1225,7 +1225,26 @@ ipcMain.handle('wall:recent', async () => {
       if (it) now = it;
       else if (await fs.promises.access(cur).then(() => 1, () => 0)) now = { id: null, url: wallUrl(cur), count: 0, canEdit: false };
     }
-    return { ok: 1, items, now };
+    const seq = wallSeq(list), at = seq.findIndex(e => e.file === cur);
+    return { ok: 1, items, now, seq: { pos: at + 1, total: seq.length } };
+  } catch (e) { return { ok: 0, error: e.message }; }
+});
+// OLDER / NEWER: every wallpaper in the order it was first made (wall-<ms>.jpg), so stepping
+// back and forth always walks the same sequence, whatever was set since.
+const wallMadeAt = e => Number(path.basename(e.file).slice(5, -4)) || 0;
+const wallSeq = list => list.slice().sort((a, b) => wallMadeAt(a) - wallMadeAt(b));
+ipcMain.handle('wall:step', async (_, dir) => {
+  try {
+    const seq = wallSeq(await wallHistory()), cur = await wallCurrentFile();
+    if (!seq.length) return { ok: 0, error: 'No wallpapers yet' };
+    let i = seq.findIndex(e => e.file === cur);
+    if (i < 0) i = dir < 0 ? seq.length : -1; // the desktop shows one not made here: start at an end
+    const j = i + (dir < 0 ? -1 : 1);
+    if (j < 0) return { ok: 0, error: 'This is the oldest one' };
+    if (j >= seq.length) return { ok: 0, error: 'This is the newest one' };
+    await wallApply(seq[j].file);
+    dbg({ event: 'wallpaper_step', dir: dir < 0 ? -1 : 1 });
+    return { ok: 1, pos: j + 1, total: seq.length };
   } catch (e) { return { ok: 0, error: e.message }; }
 });
 ipcMain.handle('wall:recentSet', async (_, id) => {
@@ -1248,7 +1267,7 @@ ipcMain.handle('wall:recentEdit', async (ev, id) => {
     let paths = await there(e.paths);
     if (!paths.length) paths = pool.slice(0, WALL_MAX); // only set-aside ones are left: start from those
     if (!paths.length) return { ok: 0, error: 'its pictures were moved or deleted' };
-    wallStart(ev);
+    wallStart();
     const r = await wallOp(() => wallPreview(paths, wallFocus(pool, e.focus), pool));
     wallChanged(ev, r);
     if (r.ok) r.missing = new Set([...e.paths, ...e.pool]).size - pool.length;
@@ -1298,14 +1317,15 @@ const wallUrl = fp => 'localthumb://' + encodeURI(fp).replace(/#/g, '%23').repla
 // first time, from what earlier wallpapers had set aside.
 const WALL_SAVED = path.join(WALL_DIR, 'saved.json');
 let wallSavedQ = Promise.resolve();
-function wallSaved(setAside = [], removed = [], info = null) {
+function wallSaved(setAside = [], removed = [], info = null, move = null) {
   const run = wallSavedQ.then(async () => {
     let list = null;
     try { const d = JSON.parse(await fs.promises.readFile(WALL_SAVED, 'utf8')); if (d && Array.isArray(d.paths)) list = d.paths; } catch {}
     const fresh = list === null;
     if (fresh) { list = []; for (const e of await wallHistory()) list.push(...e.pool.filter(p => !e.paths.includes(p))); }
     if (info) info.before = new Set(list); // read and changed in ONE turn of the queue
-    const out = wallSavedMerge(list, setAside, removed, WALL_POOL);
+    let out = wallSavedMerge(list, setAside, removed, WALL_POOL);
+    if (move) out = wallMove(out, move.p, move.before);
     if (fresh || JSON.stringify(out) !== JSON.stringify(list)) {
       await fs.promises.mkdir(WALL_DIR, { recursive: true });
       await fs.promises.writeFile(WALL_SAVED + '.tmp', JSON.stringify({ paths: out }), { mode: 0o600 });
@@ -1327,7 +1347,58 @@ ipcMain.handle('wall:save', async (ev, list) => {
   return { ok: 1, added: new Set(got.filter(p => !info.before.has(p))).size, total: all.length };
 });
 
-// THE EDITOR: one wallpaper being edited at a time, shown in the window that owns it. Any
+// Sorting the saved list by hand (drag one before another): only the list changes, so the
+// wallpaper is not made again.
+ipcMain.handle('wall:savedMove', (_, p, before) => wallOp(async () => {
+  if (typeof p !== 'string' || (before != null && typeof before !== 'string')) return { ok: 0, error: 'not a picture' };
+  const out = await wallSaved([], [], null, { p, before: before == null ? null : before });
+  if (wallPending) {
+    const on = new Set(wallPending.paths), had = new Set(wallPending.pool);
+    wallPending.pool = [...wallPending.paths, ...out.filter(x => had.has(x) && !on.has(x))];
+    if (wallLast && wallLast.pics) {
+      const by = new Map(wallLast.pics.map(x => [x.path, x]));
+      wallLast.pics = wallPending.pool.map(x => by.get(x)).filter(Boolean);
+    }
+  }
+  return { ok: 1 };
+}));
+
+// THE EDITOR WINDOW: its own window, big (it opens maximized the first time, then where it was
+// left), so a long saved list has room. Closing it cancels the wallpaper being edited.
+let wallWin = null;
+const WALL_WIN = path.join(WALL_DIR, 'editor-window.json');
+function wallEditorWin() {
+  if (wallWin && !wallWin.isDestroyed()) {
+    try { if (wallWin.isMinimized()) wallWin.restore(); wallWin.show(); wallWin.focus(); } catch {}
+    return wallWin;
+  }
+  let b = null;
+  try { b = JSON.parse(fs.readFileSync(WALL_WIN, 'utf8')); } catch {}
+  const ok = b && [b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width >= 640 && b.height >= 480
+    && screen.getAllDisplays().some(d => { const a = d.workArea; return b.x < a.x + a.width - 100 && b.x + b.width > a.x + 100 && b.y >= a.y - 40 && b.y < a.y + a.height - 100; }); // still on a screen
+  const win = wallWin = new BrowserWindow({
+    ...(ok ? { x: b.x, y: b.y, width: b.width, height: b.height } : { width: 1280, height: 860 }),
+    minWidth: 640, minHeight: 480, show: false, title: 'Wallpaper', autoHideMenuBar: true, backgroundColor: '#1c1c1c',
+    webPreferences: { nodeIntegration: false, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
+    icon: path.join(__dirname, 'icon-explorer.png'),
+  });
+  if (!ok || b.max) win.maximize();
+  setWindowClass(win, 'Fluent-Explorer');
+  showWhenReady(win);
+  win.loadFile('wallpaper.html');
+  guardReload(win);
+  win.on('close', () => {
+    try { fs.mkdirSync(WALL_DIR, { recursive: true }); fs.writeFileSync(WALL_WIN, JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized() }), { mode: 0o600 }); } catch {}
+  });
+  win.on('closed', () => {
+    if (wallWin === win) wallWin = null;
+    wallEnd(); wallDropPreviews(null); // closed = Cancel, even while its first picture is still being made (after Set: nothing left to drop)
+  });
+  return win;
+}
+ipcMain.handle('wall:editorShow', () => { if (wallPending) wallEditorWin(); return { ok: !!wallPending }; });
+
+// THE EDITOR: one wallpaper being edited at a time, shown in the editor window. Any
 // Fluent window can add pictures to it (click while adding, drag onto it, right-click); every
 // change runs through wallOp, one after another, each reading wallPending as it is THEN, so two
 // quick adds from two windows both land. Cancel and Set bump wallGen: a picture still being
@@ -1402,7 +1473,7 @@ function wallOwn(wc) {
   wallOwner = wc.id;
   if (!wc.__wallWatch) { wc.__wallWatch = 1; wc.once('destroyed', () => { if (wallOwner === wc.id) { wallOwner = 0; wallBroadcast(); } }); }
 }
-function wallStart(ev) { wallGen++; wallOwn(ev.sender); wallAdding = false; }
+function wallStart() { wallGen++; wallOwn(wallEditorWin().webContents); wallAdding = false; }
 function wallEnd() { wallGen++; wallPending = null; wallOwner = 0; wallAdding = false; wallLast = null; wallBroadcast(); }
 ipcMain.handle('wall:inspect', async (_, p) => {
   try { const { w, h } = await wallDims(wallPath(p)); return { ok: 1, w, h, fills: w / h >= WW.FILLS }; }
@@ -1414,7 +1485,7 @@ ipcMain.handle('wall:preview', (ev, list, adding) => {
   let fps;
   try { fps = [...new Set((Array.isArray(list) ? list : [list]).map(wallPath))]; } catch (e) { return { ok: 0, error: e.message }; }
   if (!fps.length || fps.length > WALL_POOL) return { ok: 0, error: `pick 1 to ${WALL_POOL} pictures` };
-  wallStart(ev); wallAdding = !!adding;
+  wallStart(); wallAdding = !!adding;
   return wallOp(() => wallPreview(fps.slice(0, WALL_MAX), {}, fps)).then(r => wallChanged(ev, r));
 });
 ipcMain.handle('wall:state', ev => wallState(ev.sender));
@@ -1442,7 +1513,7 @@ ipcMain.handle('wall:addPaths', (ev, list) => { const gen0 = wallGen, had = !!wa
     try { const fp = wallPath(p); await fs.promises.access(fp); got.push(fp); } catch { bad++; }
   }
   if (!got.length) return { ok: 0, error: bad ? 'not a picture' : 'nothing to add', bad };
-  if (!wallPending) { wallStart(ev); wallPending = { file: null, paths: [], pool: [], focus: {} }; }
+  if (!wallPending) { wallStart(); wallPending = { file: null, paths: [], pool: [], focus: {} }; }
   const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, Infinity); // the saved list trims itself (oldest off the end)
   dbg({ event: 'wallpaper_add', added: a.added, skipped: a.skipped });
   if (!a.added) return { ok: 1, nochange: 1, added: 0, skipped: a.skipped, dup: a.dup, bad, poolMax: WALL_POOL }; // nothing to redraw
@@ -1487,7 +1558,7 @@ ipcMain.handle('wall:add', async ev => {
 });
 function addFromDialog(ev, got) {
   return wallOp(async () => {
-    if (!wallPending) { wallStart(ev); wallPending = { file: null, paths: [], pool: [], focus: {} }; }
+    if (!wallPending) { wallStart(); wallPending = { file: null, paths: [], pool: [], focus: {} }; }
     const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, Infinity); // the saved list trims itself (oldest off the end)
     if (!a.added) return { ok: 1, nochange: 1, added: 0, skipped: a.skipped, dup: a.dup, poolMax: WALL_POOL };
     const r = await wallPreview(a.paths, pend.focus, a.pool);
@@ -1497,7 +1568,7 @@ function addFromDialog(ev, got) {
 }
 // A new wallpaper: an empty editor in this window, with clicks adding pictures.
 ipcMain.handle('wall:new', ev => {
-  wallStart(ev); wallAdding = true;
+  wallStart(); wallAdding = true;
   return wallOp(() => wallPreview([], {}, [])).then(r => wallChanged(ev, r));
 });
 // Set what the preview shows. Pictures dragged since it was made are put where they were dragged first.
@@ -1820,7 +1891,8 @@ ipcMain.handle('win:setFullScreen', (ev, on) => { const w=BrowserWindow.fromWebC
 ipcMain.handle('win:toggleFullScreen', ev => { const w=BrowserWindow.fromWebContents(ev.sender); if(w){ const n=!w.isFullScreen(); w.setFullScreen(n); return n; } return false; });
 ipcMain.handle('win:isFullScreen', ev => { const w=BrowserWindow.fromWebContents(ev.sender); return w?w.isFullScreen():false; });
 ipcMain.handle('dialog:pickFolder', async ev => { const w=BrowserWindow.fromWebContents(ev.sender); const r=await dialog.showOpenDialog(w,{properties:['openDirectory']});return r.canceled?null:r.filePaths[0]; });
-ipcMain.on('native-drag', (event, filePath) => { try{const img=nativeImage.createFromPath(filePath);event.sender.startDrag({file:filePath,icon:img.isEmpty()?nativeImage.createEmpty():img.resize({width:64})})}catch{} });
+// One file, or several (Explorer's selection dragged out of the window).
+ipcMain.on('native-drag', (event, p) => { try{const list=(Array.isArray(p)?p:[p]).filter(x=>typeof x==='string'&&x);if(!list.length)return;const img=nativeImage.createFromPath(list[0]);event.sender.startDrag({file:list[0],...(list.length>1?{files:list}:{}),icon:img.isEmpty()?nativeImage.createEmpty():img.resize({width:64})})}catch{} });
 
 // ══════════════ COPY WITH DUPLICATE DETECTION ══════════════
 ipcMain.handle('fs:smartCopy', async (event, srcPath, destDir) => {

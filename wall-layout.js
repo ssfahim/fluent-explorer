@@ -71,16 +71,26 @@ function wallAdd(paths, pool, added, max, poolMax) {
   return { paths: P, pool: Q, added: n, skipped, dup };
 }
 
-// SAVED FOR LATER: one list shared by every wallpaper. Pictures set aside go to its front
-// (newest first), each once; only an explicit remove takes one off; `max` is the ceiling, the
+// SAVED FOR LATER: one list shared by every wallpaper. Pictures set aside that it doesn't have
+// yet go to its front (newest first), each once; ones it has keep their place, so the order the
+// user sorted it into stays; only an explicit remove takes one off; `max` is the ceiling, the
 // oldest falling off the end.
 function wallSavedMerge(saved, setAside, removed, max) {
-  const gone = new Set(removed || []), out = [], seen = new Set();
-  for (const p of [...(setAside || []), ...(Array.isArray(saved) ? saved : [])]) {
+  const gone = new Set(removed || []), out = [], seen = new Set(), list = Array.isArray(saved) ? saved : [], have = new Set(list);
+  for (const p of [...(setAside || []).filter(x => !have.has(x)), ...list]) {
     if (typeof p !== 'string' || !p || gone.has(p) || seen.has(p)) continue;
     seen.add(p); out.push(p);
   }
   return out.slice(0, max);
 }
 
-module.exports = { wallLayout, compositions, wallOrder, wallHomeDir, wallAdd, wallSavedMerge };
+// Sorting the saved list by hand: `p` moved to just before `before` (null or unknown: the end).
+// Anything not in the list changes nothing.
+function wallMove(list, p, before) {
+  if (!list.includes(p) || p === before) return list.slice();
+  const out = list.filter(x => x !== p), i = before == null ? -1 : out.indexOf(before);
+  out.splice(i < 0 ? out.length : i, 0, p);
+  return out;
+}
+
+module.exports = { wallLayout, compositions, wallOrder, wallHomeDir, wallAdd, wallSavedMerge, wallMove };

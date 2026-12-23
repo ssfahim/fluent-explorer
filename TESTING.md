@@ -30,6 +30,19 @@
 
 Before any manual round: `node check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.24.0 — Wallpaper window, sorting the saved list, full-size view, Older / Newer
+
+- [ ] Set N pictures as wallpaper (or ✎ Edit it, ＋ New wallpaper, Use it alone): the editor opens in its own window (maximized the first time, then where it was left); Explorer shows no panel.
+- [ ] Saved for later fills the rest of the window; Size makes the thumbnails bigger or smaller (kept). Saved pictures are not dimmed.
+- [ ] Drag a saved picture onto another: a blue mark shows where it goes; it moves at once, without remaking the wallpaper, and stays there after Shuffle, a reopen and an app restart (saved.json order). Dropped past the last one: it goes to the end.
+- [ ] Scroll the saved list, then Shuffle or × a picture: the list stays where it was scrolled.
+- [ ] Ctrl+click a saved picture, a numbered one, or a picture in the preview: it shows full size with its pixel size; click it = actual size / fit; ← → the others; Esc or a click beside it closes; S does not shuffle meanwhile.
+- [ ] Add more: Explorer shows the adding bar (Browse…, Show the wallpaper, Done adding); clicking a picture there adds it to the window. Dragging a selection out of Explorer onto the window adds them all. A picture saved from Explorer meanwhile appears first in the saved list.
+- [ ] Right-click → Set as wallpaper on a wide picture: Use it alone (default) / Put it with other pictures; while one is being edited also "Add to the one being edited". Portrait: "Put it with other pictures" is the default.
+- [ ] Cancel, Ctrl+W, or closing the window: the edit ends, no preview file is left, saved for later is unchanged. Set wallpaper: the window closes and the desktop changes.
+- [ ] 🌄 Wallpapers: ◀ Older / Newer ▶ (and ← →) step through every wallpaper in the order it was made; "N of M" follows; at the ends "This is the oldest one" / "This is the newest one".
+- [ ] A 10-picture remake (Shuffle) takes about half a second (was ~2 s).
+
 ## v1.23.1 — Add more button
 
 - [ ] Preview buttons read Cancel · Add more · Shuffle · Set wallpaper. Add more turns adding on (editor folds, bar shows; reads "Done adding"); clicking a picture adds it; Esc or Done adding turns it off and the button reads "Add more" again.
