@@ -51,6 +51,7 @@
 .wall-q button.go,.wall-bar button.go{background:#0078d4}.wall-q button.go:hover,.wall-bar button.go:hover{background:#1484da}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
+  let autoFolded = false; // folded for adding: opened again when adding stops
   let ws = null; // the wallpaper being edited, from main: {editing, mine, adding, count, poolCount, max, poolMax}
   let noteTmr = 0;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -113,7 +114,8 @@
   }
   function setAdding(on) {
     api.wallAdding(on);
-    if (on) { const pv = document.querySelector('.wall-pv'); if (pv) { pv.classList.add('min'); panelSave(pv); } }
+    const pv = document.querySelector('.wall-pv');
+    if (on && pv && !pv.classList.contains('min')) { pv.classList.add('min'); autoFolded = true; } // out of the way
   }
   async function pick(path) {
     if (!ws || !ws.adding || !path) return false;
@@ -176,7 +178,7 @@
     if (pos.min || window.innerHeight < 600) q.classList.add('min');
     // Title bar: drag to move, ▾/▴ to fold, × = Cancel.
     const hd = el('div', 'wall-hd'), fold = btn(q.classList.contains('min') ? '▴' : '▾', '', () => {
-      q.classList.toggle('min'); fold.textContent = q.classList.contains('min') ? '▴' : '▾'; panelSave(q);
+      q.classList.toggle('min'); fold.textContent = q.classList.contains('min') ? '▴' : '▾'; autoFolded = false; panelSave(q);
     });
     fold.title = 'Fold it down to the pictures, or open it up';
     const x = btn('×', '', cancelPreview); x.title = 'Cancel (Esc)';
@@ -379,6 +381,11 @@
   }
 
   function onState(s) {
+    if (ws && ws.adding && !(s && s.adding) && autoFolded) { // adding stopped (here or in another window)
+      autoFolded = false;
+      const pv = document.querySelector('.wall-pv');
+      if (pv) { pv.classList.remove('min'); const f = pv.querySelector('.wall-hd button'); if (f) f.textContent = '▾'; }
+    }
     ws = s;
     if (!s || !s.mine) { if (!s) closePanel(); } // ended (set or cancelled) in any window
     const add = document.querySelector('.wall-pv .wall-th.add');
