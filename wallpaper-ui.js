@@ -22,6 +22,9 @@
 .wall-saved{--ts:120px;flex:1;min-height:120px;overflow:auto;padding:2px;margin:0 -2px 12px;align-content:flex-start}.wall-saved.drop,.wall-strip.drop{outline:2px dashed #0078d4;outline-offset:2px;border-radius:6px}
 .wall-saved .wall-th{width:var(--ts);height:var(--ts)}
 .wall-th.before{box-shadow:-5px 0 0 #0078d4}
+.wall-pv.page{overflow:auto}.wall-pv.page .wall-bd{flex:none;min-height:auto}.wall-pv.page .wall-saved{flex:none;overflow:visible;min-height:0}
+.wall-pv.page .wall-bd>.row{position:sticky;bottom:0;z-index:4;background:#1c1c1c;margin:0 -18px -14px;padding:10px 18px 12px;border-top:1px solid rgba(255,255,255,.08)}
+.wall-q .row .wall-pg{margin-right:auto}
 .wall-subrow{display:flex;align-items:center;gap:10px;margin:0 0 6px}.wall-subrow .wall-sub{margin:0;flex:1}
 .wall-subrow label{display:flex;align-items:center;gap:6px;font-size:12px;color:rgba(255,255,255,.6)}
 .wall-lb{position:fixed;inset:0;z-index:10002;background:rgba(0,0,0,.94);display:flex;flex-direction:column;font:13px 'Segoe UI Variable','Segoe UI',Ubuntu,'Noto Sans',system-ui,sans-serif;color:#fff}
@@ -171,7 +174,7 @@
     }
     if (!r.ok) { note('Couldn’t make the wallpaper: ' + (r.error || 'unknown error')); return; } // the last one stays
     const old = document.querySelector('.wall-pv'), oldSaved = old && old.querySelector('.wall-saved');
-    const scroll = oldSaved ? oldSaved.scrollTop : 0;
+    const scroll = old ? (pageView ? old.scrollTop : oldSaved ? oldSaved.scrollTop : 0) : 0;
     closeQ(); if (old) old.remove();
     document.title = r.count ? `Wallpaper · ${r.count} picture${r.count > 1 ? 's' : ''}` : 'New wallpaper';
     const q = el('div', 'wall-q wall-pv'), body = el('div', 'wall-bd');
@@ -197,7 +200,11 @@
     body.append(el('p', 'wall-txt', (r.count > 1 ? `Your wallpaper with ${r.count} pictures${aside(r)}. Drag the small ones to reorder, × to save one for later, or Shuffle.` : `Your wallpaper${aside(r)}.`)
       + (n ? ` Drag ${r.count > 1 ? 'a picture' : 'it'} to move it; scroll on it (or + −) to zoom in or out.` : '') + ' Ctrl+click any picture to see it full size.'));
     const row = el('div', 'row');
-    row.append(btn('Cancel', '', cancelPreview));
+    // Full-page sorting: the whole window scrolls like a document, the saved pictures at full
+    // height, to sort a long list; Done sorting goes back to this view.
+    const pg = btn(pageView ? 'Done sorting' : 'Full-page sorting', 'wall-pg', () => setPage(!pageView));
+    pg.title = 'Scroll the whole window to sort all the saved pictures; while dragging, it scrolls by itself near the top or bottom';
+    row.append(pg, btn('Cancel', '', cancelPreview));
     // Add more: the same as ＋ in the pictures row; reads "Done adding" while adding is on.
     const more = btn(ws && ws.adding ? 'Done adding' : 'Add more', 'wall-more', () => setAdding(!(ws && ws.adding)));
     more.title = 'Add pictures: click them in Explorer or Photos, or drag them here';
@@ -206,10 +213,20 @@
     const go = btn('Set wallpaper', 'go', setPreview); go.disabled = !r.count; if (!r.count) go.style.opacity = '.45';
     row.append(go);
     body.appendChild(row);
-    q.append(body); document.body.appendChild(q);
-    const saved = q.querySelector('.wall-saved'); if (saved) saved.scrollTop = scroll;
+    q.append(body); if (pageView) q.classList.add('page'); document.body.appendChild(q);
+    const saved = q.querySelector('.wall-saved');
+    if (pageView) q.scrollTop = scroll; else if (saved) saved.scrollTop = scroll;
     // Focus only on opening: a picture added from another window must not leave Enter waiting to set it.
     if (opts.first && r.count) go.focus();
+  }
+  let pageView = false; // full-page sorting, for this window only
+  function setPage(on) {
+    const q = document.querySelector('.wall-pv'); if (!q) return;
+    pageView = on; q.classList.toggle('page', on);
+    const pg = q.querySelector('.wall-pg'); if (pg) pg.textContent = on ? 'Done sorting' : 'Full-page sorting';
+    const head = q.querySelector('.wall-subrow'), saved = q.querySelector('.wall-saved');
+    if (on) { if (head) q.scrollTop = head.offsetTop - 8; } // straight to the saved pictures
+    else { q.scrollTop = 0; if (saved) saved.scrollTop = 0; }
   }
   // DRAG AND ZOOM: each picture gets a layer over its space in the preview, showing the same
   // picture at the same place. Dragging moves it inside its space; the wheel (or + −) zooms it,
@@ -291,7 +308,7 @@
       if (!en.isIntersecting) return;
       const img = en.target; lazy.unobserve(img);
       api.getThumb(img.dataset.path).then(u => { if (u) { thumbs.set(img.dataset.path, u); img.src = u; } });
-    }), { root: saved, rootMargin: '300px' }) : null;
+    }), { rootMargin: '300px' }) : null; // the window: it sees the saved box's own scrolling too
     const thumb = (p, cls, tip) => {
       const th = el('div', 'wall-th' + cls), img = el('img'), u = p.url || thumbs.get(p.path);
       img.alt = ''; img.draggable = false;
@@ -331,16 +348,34 @@
       if (e.ctrlKey || e.metaKey) { e.preventDefault(); lightbox(path); return; }
       if (pvBusy) return;
       e.preventDefault(); th.setPointerCapture(e.pointerId);
-      const x0 = e.clientX, y0 = e.clientY; let ghost = null;
-      th.onpointermove = m => {
-        if (!ghost && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
-        if (!ghost) { ghost = th.cloneNode(true); ghost.classList.add('ghost'); Object.assign(ghost.style, { width: '84px', height: '84px' }); document.body.appendChild(ghost); th.classList.add('drag'); }
+      const x0 = e.clientX, y0 = e.clientY; let ghost = null, last = null, raf = 0;
+      const hover = m => {
         Object.assign(ghost.style, { left: m.clientX - 42 + 'px', top: m.clientY - 42 + 'px' });
         const inRow = over(row, m), inSaved = over(saved, m);
         row.classList.toggle('drop', inRow); saved.classList.toggle('drop', inSaved && !sorting);
         mark(sorting && inSaved ? savedBefore(m, th) : null);
       };
+      // Near the top or bottom while dragging, it scrolls by itself (faster nearer the edge): the
+      // whole window in full-page sorting, else the saved box while sorting inside it.
+      const tick = () => {
+        raf = 0;
+        const pv = th.closest('.wall-pv'), sc = pageView ? pv : sorting && over(saved, last) ? saved : null;
+        if (!sc || !last) return;
+        const b = sc.getBoundingClientRect(), bar = pageView && pv.querySelector('.wall-bd>.row');
+        const top = pageView ? 0 : b.top, bottom = bar ? bar.getBoundingClientRect().top : pageView ? innerHeight : b.bottom, band = 70;
+        const v = last.clientY < top + band ? -(top + band - last.clientY) : last.clientY > bottom - band ? last.clientY - (bottom - band) : 0;
+        if (!v) return;
+        const was = sc.scrollTop; sc.scrollTop += Math.max(-40, Math.min(40, Math.ceil(v / 4)));
+        if (sc.scrollTop !== was) { hover(last); raf = requestAnimationFrame(tick); }
+      };
+      th.onpointermove = m => {
+        if (!ghost && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
+        if (!ghost) { ghost = th.cloneNode(true); ghost.classList.add('ghost'); Object.assign(ghost.style, { width: '84px', height: '84px' }); document.body.appendChild(ghost); th.classList.add('drag'); }
+        last = m; hover(m);
+        if (!raf) raf = requestAnimationFrame(tick);
+      };
       th.onpointerup = th.onpointercancel = u => {
+        cancelAnimationFrame(raf); raf = 0; last = null;
         th.onpointermove = th.onpointerup = th.onpointercancel = null;
         if (ghost) ghost.remove(); th.classList.remove('drag'); row.classList.remove('drop'); saved.classList.remove('drop'); mark(null);
         done(u, !!ghost);

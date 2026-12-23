@@ -30,6 +30,13 @@
 
 Before any manual round: `node check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.25.0 — Full-page sorting
+
+- [ ] Wallpaper window → Full-page sorting: the whole window scrolls (wheel, scrollbar), the saved pictures show at full height, the buttons stay at the bottom; the button reads Done sorting.
+- [ ] Drag the last saved picture up and hold it near the top: the window scrolls up by itself (faster nearer the edge); drop it on the first one: it goes first, in saved.json too. Holding near the bottom scrolls down. Dragging it up onto the numbered row still puts it on.
+- [ ] Shuffle / × / adding a picture keep the full-page view and where it was scrolled.
+- [ ] Done sorting: back to the normal view, at the top. Normal view: dragging a saved picture near the saved box's bottom edge scrolls that box.
+
 ## v1.24.0 — Wallpaper window, sorting the saved list, full-size view, Older / Newer
 
 - [ ] Set N pictures as wallpaper (or ✎ Edit it, ＋ New wallpaper, Use it alone): the editor opens in its own window (maximized the first time, then where it was left); Explorer shows no panel.
