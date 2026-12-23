@@ -135,6 +135,9 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   wallpaper later" in Explorer goes in, and stays until you remove it with ×. The editor lists
   them in a grid under the wallpaper (Size sets how big): click one, or drag it up to the place
   you want, to put it on; drag one among the others to sort the list, and it stays sorted.
+  **Full-page sorting** (bottom left) makes the whole window scroll like a document, every saved
+  picture at full height, for sorting a long list; dragging near the top or bottom scrolls by
+  itself. **Done sorting** goes back.
 - **Folder arrows in the address bar.** Each › after a folder lists the folders inside it, like
   Windows: click one to jump there.
 - **Ctrl+W** closes the Photos window.
