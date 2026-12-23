@@ -1203,7 +1203,7 @@ ipcMain.handle('wall:recent', async () => {
     const [list, cur] = await Promise.all([wallHistory(), wallCurrentFile()]);
     const items = await Promise.all(list.map(async e => ({
       id: path.basename(e.file), url: wallUrl(e.file), t: e.t, count: e.paths.length, current: e.file === cur,
-      canEdit: (await Promise.all(e.paths.map(p => fs.promises.access(p).then(() => 1, () => 0)))).some(Boolean), // missing ones are left out
+      canEdit: (await Promise.all(e.pool.map(p => fs.promises.access(p).then(() => 1, () => 0)))).some(Boolean), // missing ones are left out
     })));
     // The wallpaper on the desktop now, even one not set from here.
     let now = null;
@@ -1231,7 +1231,9 @@ ipcMain.handle('wall:recentEdit', async (_, id) => {
     const e = wallEntry(await wallHistory(), id);
     if (!e || !e.paths.length) return { ok: 0, error: 'its pictures aren’t known' };
     const there = async l => (await Promise.all(l.map(p => fs.promises.access(p).then(() => p, () => null)))).filter(Boolean);
-    const paths = await there(e.paths), pool = await there(e.pool.length ? e.pool : e.paths);
+    const pool = await there(e.pool.length ? e.pool : e.paths);
+    let paths = await there(e.paths);
+    if (!paths.length) paths = pool.slice(0, WALL_MAX); // only set-aside ones are left: start from those
     if (!paths.length) return { ok: 0, error: 'its pictures were moved or deleted' };
     const r = await wallPreview(paths, wallFocus(pool, e.focus), pool);
     if (r.ok) r.missing = new Set([...e.paths, ...e.pool]).size - pool.length;
