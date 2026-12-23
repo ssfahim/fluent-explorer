@@ -422,7 +422,9 @@
     if (pvBusy || setting) return;
     setting = true;
     const r = await apply(api.wallPreviewSet(moved), 'Wallpaper set');
-    if (r && r.ok) api.winClose(); else setting = false; // the error stays on screen
+    if (r && r.ok) { api.winClose(); return; }
+    setting = false; // the error stays on screen; if the edit ended with it, only Cancel is left
+    if (!ws) document.querySelectorAll('.wall-pv button').forEach(b => { if (b.textContent !== 'Cancel') b.disabled = true; });
   }
   // Start a shared wallpaper with this picture, whatever its shape; clicks add the rest.
   async function startWith(path) {

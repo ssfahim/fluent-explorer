@@ -1374,7 +1374,8 @@ function wallEditorWin() {
   }
   let b = null;
   try { b = JSON.parse(fs.readFileSync(WALL_WIN, 'utf8')); } catch {}
-  const ok = b && [b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width >= 640 && b.height >= 480;
+  const ok = b && [b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width >= 640 && b.height >= 480
+    && screen.getAllDisplays().some(d => { const a = d.workArea; return b.x < a.x + a.width - 100 && b.x + b.width > a.x + 100 && b.y >= a.y - 40 && b.y < a.y + a.height - 100; }); // still on a screen
   const win = wallWin = new BrowserWindow({
     ...(ok ? { x: b.x, y: b.y, width: b.width, height: b.height } : { width: 1280, height: 860 }),
     minWidth: 640, minHeight: 480, show: false, title: 'Wallpaper', autoHideMenuBar: true, backgroundColor: '#1c1c1c',
@@ -1391,7 +1392,7 @@ function wallEditorWin() {
   });
   win.on('closed', () => {
     if (wallWin === win) wallWin = null;
-    if (wallPending) { wallEnd(); wallDropPreviews(null); } // closed = Cancel (Set ends the edit before it closes)
+    wallEnd(); wallDropPreviews(null); // closed = Cancel, even while its first picture is still being made (after Set: nothing left to drop)
   });
   return win;
 }
