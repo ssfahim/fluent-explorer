@@ -28,6 +28,19 @@
 - [ ] 2+ pictures: Shuffle (or S) shows the same pictures in another order (never the same order twice in a row).
 - [ ] Cancel (or Esc) changes nothing and leaves no preview file in ~/.local/share/fluent-explorer/wallpapers.
 
+## v1.22.0 — Floating wallpaper editor, add from Fluent; address-bar folder arrows; Ctrl+W in Photos
+
+- [ ] 🌄 Wallpapers → ＋ New wallpaper: an empty editor, folded, adding on; the bar says so in every window.
+- [ ] While adding, clicking a picture in Explorer adds it (not selected, not opened); in Photos, "Add the one shown" or W adds the picture on screen. Esc (focus outside the editor) or Done adding stops; the editor opens back up.
+- [ ] Drag one or several selected pictures from Explorer onto the editor: added, files NOT moved. Drag from Nemo: added. A folder or a non-picture: "not a picture". One already in it: "already in it".
+- [ ] Right-click a picture (or a selection) while editing → "Add to the wallpaper being edited".
+- [ ] Drag the editor's title bar: it moves and stays there after every redraw and the next time. ▾ folds it; the fold is kept.
+- [ ] Typing S or Enter in the folder behind does nothing to the editor; with focus in the editor, Esc cancels and S shuffles.
+- [ ] Editing in Explorer, Photos shows "A wallpaper is being edited in another Fluent window · Edit it here"; Edit it here moves the editor to Photos.
+- [ ] Cancel while a picture is being made: nothing reopens, no preview file left.
+- [ ] Address bar: each › lists the folders inside the folder before it (current one in bold); click → that folder; click › again or anywhere else → closes. The last › lists the current folder's folders ("(no folders)" if none).
+- [ ] Photos: Ctrl+W closes the window (Explorer: closes the tab, as before).
+
 ## v1.21.0 — Your wallpaper now; choose 10 from up to 24; add from anywhere
 
 - [ ] 🖥️ Wallpapers: "Your wallpaper now" shows the desktop's wallpaper. Set from Fluent: ✎ Edit it opens it with its pictures, order, crop, zoom and set-aside pictures. Set elsewhere: says its pictures aren't known.

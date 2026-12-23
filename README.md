@@ -121,6 +121,15 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   order, or × to set it aside. Up to 24 pictures can be chosen at once: 10 go on the wallpaper,
   the rest wait under "Set aside" (click one to put it on, × to drop it). ＋ adds pictures from
   anywhere, starting in the folder most of them came from.
+- **The wallpaper editor floats.** It sits over the window instead of covering it: drag its
+  title bar to move it, ▾ to fold it down to the pictures row. ＋ turns on *adding*: click
+  pictures in any Fluent window (Explorer or Photos) to add them, or drag them onto the editor
+  (from Explorer, Nemo or the desktop), or right-click → "Add to the wallpaper being edited".
+  Browse… on the bar opens the system file dialog for a folder no Fluent window shows. Esc or
+  Done adding stops; the editor opens back up. Keys only reach the editor while it has focus.
+- **Folder arrows in the address bar.** Each › after a folder lists the folders inside it, like
+  Windows: click one to jump there.
+- **Ctrl+W** closes the Photos window.
 - **Your wallpaper now.** 🖥️ Wallpapers shows the wallpaper on the desktop at the top: ✎ Edit it
   (its pictures, order, crop, zoom, and the ones set aside), or ＋ New wallpaper… from pictures
   anywhere.
