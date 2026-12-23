@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('api', {
   // webUtils.getPathForFile is the forward-compatible path (required from E32+).
   pathForFile: f => { try { return webUtils.getPathForFile(f); } catch { return f && f.path; } },
   readdir: p => ipcRenderer.invoke('fs:readdir', p),
+  subdirs: p => ipcRenderer.invoke('fs:subdirs', p),
   readdirPaged: (p, off, lim) => ipcRenderer.invoke('fs:readdirPaged', p, off, lim),
   listImages: p => ipcRenderer.invoke('fs:listImages', p),
   scanImages: (p, d) => ipcRenderer.invoke('fs:scanImages', p, d),

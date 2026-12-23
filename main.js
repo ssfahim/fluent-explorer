@@ -571,6 +571,20 @@ ipcMain.handle('fs:readdir', async (_, dirPath) => {
   } catch (e) { return { ok: 0, error: e.message }; }
 });
 
+// The folders inside a folder, names only, for the address bar's › menus. No stat per file
+// (a folder of thousands of pictures must open its menu at once); a link is followed only to
+// see whether it leads to a folder.
+ipcMain.handle('fs:subdirs', async (_, dirPath) => {
+  try {
+    const out = [];
+    for (const d of await fs.promises.readdir(dirPath, { withFileTypes: true })) {
+      if (d.name.startsWith('.')) continue;
+      if (d.isDirectory() || (d.isSymbolicLink() && await fs.promises.stat(path.join(dirPath, d.name)).then(s => s.isDirectory(), () => false))) out.push(d.name);
+    }
+    return out.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  } catch { return []; }
+});
+
 ipcMain.handle('fs:listImages', async (_, dirPath) => {
   try {
     const dirents = await fs.promises.readdir(dirPath, { withFileTypes: true });

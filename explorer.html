@@ -29,6 +29,8 @@ select{font-family:inherit;color:var(--tx);background:var(--ib);border:1px solid
 .nb{width:28px;height:26px;border-radius:4px;font-size:14px;display:flex;align-items:center;justify-content:center}.nb:hover:not(:disabled){background:var(--h2)}.nb:disabled{color:var(--t3);cursor:default;opacity:.4}
 .pb{flex:1;height:28px;background:var(--ib);border:1px solid var(--ibd);border-radius:4px;display:flex;align-items:center;padding:0 8px;gap:3px;overflow:hidden}
 .ps{cursor:pointer;padding:2px 4px;border-radius:3px;color:var(--ac)}.ps:hover{background:var(--abg)}.ps.c{font-weight:600}
+.psep{cursor:pointer;padding:2px 3px;border-radius:3px;color:var(--t3);display:inline-block;transition:transform .1s}.psep:hover{background:var(--abg);color:var(--tx)}.psep.open{transform:rotate(90deg);color:var(--tx)}
+.ctx.scroll{max-height:60vh;overflow:auto}
 .psep{color:var(--t3);font-size:10px}
 .sbox{width:200px;height:28px;background:var(--ib);border:1px solid var(--ibd);border-radius:4px;display:flex;align-items:center;padding:0 8px;gap:5px}.sbox input{flex:1;border:none;outline:none;font-size:12px;background:transparent;color:var(--tx)}
 /* While a recursive subfolder search is running, the box accents and a small dot spins. */
@@ -516,7 +518,8 @@ async function refreshAllPanes(){
 }
 if(window.api&&window.api.onRefresh) window.api.onRefresh(refreshAllPanes);
 
-function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){acc+='/'+parts[i];ph+=`<span class="psep">›</span><span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)">🔍</span><input id="searchBox" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div>`}
+// Each › after a folder opens a menu of the folders inside it, like Windows' address bar.
+function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);const sep=d=>`<span class="psep" data-dir="${escAttr(d)}" title="Folders in ${escAttr(d.split('/').pop()||'/')}">›</span>`;let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){ph+=sep(acc||'/');acc+='/'+parts[i];ph+=`<span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}ph+=sep(acc||'/');document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)">🔍</span><input id="searchBox" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div>`}
 // Enter = search subfolders now (skip the debounce); Escape = clear the search and return to the folder.
 function searchKey(e){
   e.stopPropagation();
@@ -874,6 +877,27 @@ window.addEventListener('drop',e=>e.preventDefault());
 
 // Breadcrumbs and sidebar places navigate by data-path (no paths in inline handlers).
 for(const id of ['abar','sidebar'])document.getElementById(id).addEventListener('click',e=>{const s=e.target.closest('[data-path]');if(s)nav(s.dataset.path)});
+// › in the address bar: the folders inside that folder; the one on the current path in bold.
+// A second click on an open › closes it.
+let sepOpen=null;
+document.getElementById('abar').addEventListener('mousedown',e=>{const sp=e.target.closest('.psep');if(sp&&sp===sepOpen)sp.dataset.close='1'});
+document.getElementById('abar').addEventListener('click',async e=>{
+  const sp=e.target.closest('.psep');if(!sp)return;
+  e.stopPropagation();
+  if(sp.dataset.close){delete sp.dataset.close;closeSep();hideCtx();return}
+  closeSep();
+  const dir=sp.dataset.dir,names=await api.subdirs(dir);
+  const here=ct().path,next=here.startsWith(dir==='/'?'/':dir+'/')?here.slice(dir==='/'?1:dir.length+1).split('/')[0]:'';
+  const join=n=>(dir==='/'?'':dir)+'/'+n;
+  const m=fillCtx(names.length?names.map(n=>['📁 '+n,()=>{hideCtx();closeSep();nav(join(n))}]):[['(no folders)',()=>{hideCtx();closeSep()}]]);
+  m.classList.add('scroll');
+  if(next)for(const b of m.querySelectorAll('.ci'))if(b.textContent==='📁 '+next){b.style.fontWeight='600';setTimeout(()=>b.scrollIntoView({block:'nearest'}),0);break}
+  const r=sp.getBoundingClientRect();
+  m.style.left=Math.max(4,Math.min(innerWidth-m.offsetWidth-4,r.left))+'px';m.style.top=(r.bottom+2)+'px';
+  sp.classList.add('open');sepOpen=sp;
+});
+function closeSep(){if(sepOpen){sepOpen.classList.remove('open');sepOpen=null}}
+document.addEventListener('mousedown',e=>{if(!e.target.closest('.ctx')&&!e.target.closest('.psep'))closeSep()});
 
 // ── Focus follows mouse into a pane (capture phase → runs before tile onclick/ondblclick) ──
 document.getElementById('panes').addEventListener('mousedown',e=>{
@@ -1023,7 +1047,7 @@ const m=fillCtx([
   ['🔧 Open With...',()=>showOpenWith(path)],
 ]);
 m.style.left=Math.min(ev.clientX,innerWidth-220)+'px';m.style.top=Math.min(ev.clientY,innerHeight-300)+'px'}
-function hideCtx(){document.getElementById('ctx').style.display='none'}
+function hideCtx(){const m=document.getElementById('ctx');m.style.display='none';m.classList.remove('scroll')}
 // Use mousedown instead of click — click fires after contextmenu and hides the menu immediately
 document.addEventListener('mousedown',e=>{if(e.button===0&&!e.target.closest('.ctx'))hideCtx()});
 function renCtx(p){hideCtx();startRename(p.split('/').pop())}
