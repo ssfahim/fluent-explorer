@@ -214,6 +214,11 @@
       + (n ? ` Drag ${r.count > 1 ? 'a picture' : 'it'} to move it; scroll on it (or + −) to zoom in or out.` : '')));
     const row = el('div', 'row');
     row.append(btn('Cancel', '', cancelPreview));
+    // Add more: the same as ＋ in the pictures row (click pictures anywhere in Fluent, or drag
+    // them in); reads "Done adding" while adding is on.
+    const more = btn(ws && ws.adding ? 'Done adding' : 'Add more', 'wall-more', () => setAdding(!(ws && ws.adding)));
+    more.title = 'Add pictures: click them in any Fluent window, or drag them here';
+    row.append(more);
     if (r.count > 1) row.append(btn('Shuffle', '', shuffle));
     const go = btn('Set wallpaper', 'go', setPreview); go.disabled = !r.count; if (!r.count) go.style.opacity = '.45';
     row.append(go);
@@ -416,6 +421,8 @@
     if (!s || !s.mine) closePanel(); // ended, or now shown in another window (that one drives it)
     const add = document.querySelector('.wall-pv .wall-th.add');
     if (add) add.classList.toggle('on', !!(s && s.adding));
+    const more = document.querySelector('.wall-pv .wall-more');
+    if (more) more.textContent = s && s.adding ? 'Done adding' : 'Add more';
     showBar();
   }
   api.onWallState(onState);
