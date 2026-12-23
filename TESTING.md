@@ -28,6 +28,8 @@
 - [ ] 2+ pictures: Shuffle (or S) shows the same pictures in another order (never the same order twice in a row).
 - [ ] Cancel (or Esc) changes nothing and leaves no preview file in ~/.local/share/fluent-explorer/wallpapers.
 
+Before any manual round: `node check-scripts.js` (a syntax error in a page's inline script blanks that window).
+
 ## v1.22.0 — Floating wallpaper editor, add from Fluent; address-bar folder arrows; Ctrl+W in Photos
 
 - [ ] 🌄 Wallpapers → ＋ New wallpaper: an empty editor, folded, adding on; the bar says so in every window.
