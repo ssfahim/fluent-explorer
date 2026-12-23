@@ -1027,6 +1027,7 @@ const m=fillCtx([
   isImage&&['🖼️ View in Photos',()=>{openItem(path,false,true);hideCtx()}],
   isImage&&window.Wall&&Wall.editing()&&(selImgs.length>=2&&selImgs.includes(path)?[`➕ Add ${selImgs.length} pictures to the wallpaper being edited`,()=>{hideCtx();Wall.addPaths(selImgs)}]:['➕ Add to the wallpaper being edited',()=>{hideCtx();Wall.addPaths([path])}]),
   isImage&&selImgs.length>=2&&selImgs.includes(path)&&[`🖥️ Set ${selImgs.length} pictures as wallpaper`,()=>{hideCtx();Wall.setMany(selImgs)}],
+  isImage&&window.Wall&&[selImgs.length>=2&&selImgs.includes(path)?`🗂 Save ${selImgs.length} pictures for a wallpaper later`:'🗂 Save for a wallpaper later',()=>{hideCtx();Wall.save(selImgs.length>=2&&selImgs.includes(path)?selImgs:[path])}],
   isImage&&['🖥️ Set as wallpaper',()=>{hideCtx();Wall.set(path)}],
   isImage&&['🧩 Wallpaper with several pictures…',()=>{hideCtx();Wall.startWith(path)}],
   isImage&&['🔗 Go to source',()=>{hideCtx();openSource(path)}],

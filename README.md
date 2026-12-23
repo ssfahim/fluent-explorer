@@ -127,6 +127,11 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   (from Explorer, Nemo or the desktop), or right-click → "Add to the wallpaper being edited".
   Browse… on the bar opens the system file dialog for a folder no Fluent window shows. Esc or
   Done adding stops; the editor opens back up. Keys only reach the editor while it has focus.
+- **Saved for later.** One list of pictures shared by every wallpaper (up to 2000), kept in
+  `~/.local/share/fluent-explorer/wallpapers/saved.json`. Anything taken off a wallpaper (× or
+  drag it down), anything past the first 10 you pick, and anything you right-click → "Save for a
+  wallpaper later" in Explorer goes in, and stays until you remove it with ×. Every editor lists
+  them under the wallpaper: click one, or drag it up to the place you want, to put it on.
 - **Folder arrows in the address bar.** Each › after a folder lists the folders inside it, like
   Windows: click one to jump there.
 - **Ctrl+W** closes the Photos window.

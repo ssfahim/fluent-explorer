@@ -20,6 +20,8 @@
 .wall-stage{position:relative;width:fit-content;margin:0 auto 12px;border-radius:6px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.5)}
 .wall-stage>img{display:block;max-width:100%;max-height:38vh}
 .wall-empty{padding:28px 16px;margin-bottom:12px;border:2px dashed rgba(255,255,255,.2);border-radius:8px;text-align:center;color:rgba(255,255,255,.7);line-height:1.5}
+.wall-saved{max-height:204px;overflow:auto;padding:2px;margin:0 -2px 12px}.wall-saved.drop,.wall-strip.drop{outline:2px dashed #0078d4;outline-offset:2px;border-radius:6px}
+.wall-th.ghost{position:fixed;z-index:10001;pointer-events:none;opacity:.85;outline-color:#0078d4}
 .wall-th.add.on{outline:2px solid #0078d4;color:#fff;background:rgba(0,120,212,.25)}
 .wall-cell{position:absolute;overflow:hidden;cursor:grab;touch-action:none}.wall-cell:active{cursor:grabbing}
 .wall-cell:hover{outline:2px solid #0078d4;outline-offset:-2px;z-index:1}
@@ -102,7 +104,7 @@
     if (!ws) return;
     const bar = el('div', 'wall-bar');
     if (ws.adding) {
-      bar.appendChild(el('span', null, `Adding pictures: click them, or drag them onto the wallpaper · ${ws.count} on it, ${ws.poolCount} in all (up to ${ws.poolMax})`));
+      bar.appendChild(el('span', null, `Adding pictures: click them, or drag them onto the wallpaper · ${ws.count} on it, ${ws.poolCount - ws.count} saved for later`));
       if (typeof window.wallCurrent === 'function') // Photos: the picture on screen
         bar.appendChild(btn('Add the one shown', '', () => { const c = window.wallCurrent(); if (c) pick(c); else note('Open a picture first, or click one in the gallery'); }));
       bar.append(btn('Browse…', '', browse), btn('Done adding', 'go', () => setAdding(false)));
@@ -208,7 +210,7 @@
       body.appendChild(wrap);
     } else body.appendChild(el('div', 'wall-empty', 'No pictures yet. Click pictures in Fluent to add them, or drag them here.'));
     if ((r.pics || []).length || !r.count) strip(body, r);
-    body.append(el('p', 'wall-txt', (r.count > 1 ? `Your wallpaper with ${r.count} pictures${aside(r)}. Drag the small ones to reorder, × to set one aside, or Shuffle.` : `Your wallpaper${aside(r)}.`)
+    body.append(el('p', 'wall-txt', (r.count > 1 ? `Your wallpaper with ${r.count} pictures${aside(r)}. Drag the small ones to reorder, × to save one for later, or Shuffle.` : `Your wallpaper${aside(r)}.`)
       + (n ? ` Drag ${r.count > 1 ? 'a picture' : 'it'} to move it; scroll on it (or + −) to zoom in or out.` : '')));
     const row = el('div', 'row');
     row.append(btn('Cancel', '', cancelPreview));
@@ -287,42 +289,64 @@
   // put it back on, × to drop it from the list. ＋ adds pictures from anywhere. Each change makes
   // the wallpaper again, keeping every picture's drag and zoom. Pointer events, not HTML drag
   // and drop: the windows treat a drop as files arriving.
-  const aside = r => { const k = (r.pics || []).filter(p => !p.on).length; return k ? `, ${k} set aside` : ''; };
+  const aside = r => { const k = (r.pics || []).filter(p => !p.on).length; return k ? `, ${k} saved for later` : ''; };
   function strip(q, r) {
     const pics = r.pics || [], max = r.max || 10;
     const order = pics.filter(p => p.on).map(p => p.path), all = pics.map(p => p.path);
-    const row = el('div', 'wall-strip'), off = el('div', 'wall-strip');
+    const row = el('div', 'wall-strip'), saved = el('div', 'wall-strip wall-saved');
+    // Saved pictures can be thousands: each loads its small thumbnail only when it scrolls into view.
+    const lazy = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(en => {
+      if (!en.isIntersecting) return;
+      const img = en.target; lazy.unobserve(img);
+      api.getThumb(img.dataset.path).then(u => { if (u) img.src = u; });
+    }), { root: saved, rootMargin: '120px' }) : null;
     const thumb = (p, cls, tip) => {
       const th = el('div', 'wall-th' + cls), img = el('img');
-      img.alt = ''; img.draggable = false; if (p.url) img.src = p.url;
+      img.alt = ''; img.draggable = false;
+      if (p.url) img.src = p.url; else if (lazy) { img.dataset.path = p.path; lazy.observe(img); }
       th.title = p.name + ' — ' + tip; th.appendChild(img); return th;
     };
     const xBtn = (th, tip, fn) => { const x = btn('×', '', e => { e.stopPropagation(); fn(); }); x.title = tip; x.onpointerdown = e => e.stopPropagation(); th.appendChild(x); };
-    pics.filter(p => p.on).forEach((p, i) => {
-      const th = thumb(p, '', 'drag to move');
-      th.appendChild(el('span', 'n', String(i + 1)));
-      if (order.length > 1) xBtn(th, 'Set it aside (keep it to choose later)', () => recompose(() => api.wallArrange(order.filter(o => o !== p.path), moved)));
-      th.onpointerdown = e => {
-        if (e.button !== 0 || pvBusy) return;
-        e.preventDefault(); th.setPointerCapture(e.pointerId); th.classList.add('drag');
-        const x0 = e.clientX, y0 = e.clientY, homes = [...row.querySelectorAll('.wall-th:not(.add)')].map(o => o.getBoundingClientRect());
-        let to = i;
-        th.onpointermove = m => {
-          th.style.transform = `translate(${m.clientX - x0}px,${m.clientY - y0}px)`;
-          let best = Infinity; // the place whose centre is nearest the pointer
-          homes.forEach((h, j) => { const d = Math.hypot(m.clientX - h.left - h.width / 2, m.clientY - h.top - h.height / 2); if (d < best) { best = d; to = j; } });
-        };
-        th.onpointerup = th.onpointercancel = () => {
-          th.onpointermove = th.onpointerup = th.onpointercancel = null;
-          th.style.transform = ''; th.classList.remove('drag');
-          if (to === i) return;
-          const next = order.slice(); next.splice(i, 1); next.splice(to, 0, p.path);
-          recompose(() => api.wallArrange(next, moved));
-        };
+    const over = (box, e) => { const b = box.getBoundingClientRect(); return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom; };
+    // Where a picture dropped on the wallpaper row goes: the place whose centre is nearest.
+    const placeIn = e => {
+      const homes = [...row.querySelectorAll('.wall-th:not(.add):not(.drag)')].map(o => o.getBoundingClientRect());
+      let best = Infinity, to = homes.length;
+      homes.forEach((h, j) => { const d = Math.hypot(e.clientX - h.left - h.width / 2, e.clientY - h.top - h.height / 2); if (d < best) { best = d; to = e.clientX > h.left + h.width / 2 ? j + 1 : j; } });
+      return to;
+    };
+    // One drag routine for both rows: a ghost follows the pointer; `done(e, moved)` decides.
+    const dragFrom = (th, done) => e => {
+      if (e.button !== 0 || pvBusy) return;
+      e.preventDefault(); th.setPointerCapture(e.pointerId);
+      const x0 = e.clientX, y0 = e.clientY; let ghost = null;
+      th.onpointermove = m => {
+        if (!ghost && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
+        if (!ghost) { ghost = th.cloneNode(true); ghost.classList.add('ghost'); document.body.appendChild(ghost); th.classList.add('drag'); }
+        Object.assign(ghost.style, { left: m.clientX - 32 + 'px', top: m.clientY - 32 + 'px' });
+        row.classList.toggle('drop', over(row, m)); saved.classList.toggle('drop', over(saved, m));
       };
+      th.onpointerup = th.onpointercancel = u => {
+        th.onpointermove = th.onpointerup = th.onpointercancel = null;
+        if (ghost) ghost.remove(); th.classList.remove('drag'); row.classList.remove('drop'); saved.classList.remove('drop');
+        done(u, !!ghost);
+      };
+    };
+    pics.filter(p => p.on).forEach((p, i) => {
+      const th = thumb(p, '', 'drag to move, or down to save it for later');
+      th.appendChild(el('span', 'n', String(i + 1)));
+      const aside = () => recompose(() => api.wallArrange(order.filter(o => o !== p.path), moved));
+      if (order.length > 1) xBtn(th, 'Take it off and save it for later', aside);
+      th.onpointerdown = dragFrom(th, (e, dragged) => {
+        if (!dragged) return;
+        if (order.length > 1 && over(saved, e)) { aside(); return; }
+        if (!over(row, e)) return;
+        const next = order.filter(o => o !== p.path); next.splice(Math.min(placeIn(e), next.length), 0, p.path);
+        if (next.some((o, j) => o !== order[j])) recompose(() => api.wallArrange(next, moved));
+      });
       row.appendChild(th);
     });
-    if (all.length < (r.poolMax || 24)) {
+    { // always: a full saved list loses its oldest, it never blocks adding
       const add = el('div', 'wall-th add' + (ws && ws.adding ? ' on' : ''), '＋');
       add.title = ws && ws.adding ? 'Adding: click pictures in Fluent, or drag them here. Click to stop.' : 'Add pictures: click them in Fluent, or drag them here';
       add.onclick = () => setAdding(!(ws && ws.adding));
@@ -332,13 +356,14 @@
     const rest = pics.filter(p => !p.on);
     if (rest.length) {
       for (const p of rest) {
-        const th = thumb(p, ' off', 'click to put it on the wallpaper');
-        th.onclick = () => order.length >= max ? note(`${max} is the most: set one aside first`)
-          : recompose(() => api.wallArrange([...order, p.path], moved));
-        xBtn(th, 'Drop it from the list', () => recompose(() => api.wallArrange(order, moved, all.filter(o => o !== p.path))));
-        off.appendChild(th);
+        const th = thumb(p, ' off', 'click or drag up to put it on the wallpaper');
+        const putOn = at => order.length >= max ? note(`${max} is the most: take one off first`)
+          : recompose(() => { const next = order.slice(); next.splice(at, 0, p.path); return api.wallArrange(next, moved); });
+        th.onpointerdown = dragFrom(th, (e, dragged) => { if (!dragged) putOn(order.length); else if (over(row, e)) putOn(Math.min(placeIn(e), order.length)); });
+        xBtn(th, 'Remove it from saved for later', () => recompose(() => api.wallArrange(order, moved, all.filter(o => o !== p.path))));
+        saved.appendChild(th);
       }
-      q.append(el('p', 'wall-sub', 'Set aside: click one to put it on'), off);
+      q.append(el('p', 'wall-sub', `Saved for later (${rest.length}): click or drag one up to put it on, drag one down to save it`), saved);
     }
   }
   // One remake at a time (Shuffle, reorder, ×): Set and S wait for it; a Cancel during it is
@@ -377,7 +402,7 @@
   function setMany(paths) {
     const list = [...new Set(paths || [])];
     if (list.length < 2) return set(list[0]);
-    if (list.length > 24) { note('Pick up to 24 pictures: 10 go on the wallpaper, the rest wait to be chosen'); return; }
+    if (list.length > 2000) { note('Pick up to 2000 pictures: 10 go on the wallpaper, the rest are saved for later'); return; }
     preview(list);
   }
 
@@ -475,6 +500,11 @@
     (q.querySelector('.wall-card') || row.lastChild).focus();
   }
 
+  // Saved for later from Explorer's right-click: no wallpaper needs to be open.
+  async function save(paths) {
+    const r = await api.wallSave(paths);
+    note(r && r.ok ? (r.added ? `Saved ${r.added} for later · ${r.total} saved` : `Already saved · ${r.total} saved`) : 'Not saved: ' + ((r && r.error) || 'unknown error'));
+  }
   async function edit(id) {
     if (ws && !confirm('Another wallpaper is being edited. Drop it and open this one?')) return;
     closeQ(); note('Making a preview…');
@@ -483,7 +513,7 @@
     if (r && r.ok && r.missing) note(r.missing > 1 ? `${r.missing} of its pictures were moved or deleted, so they’re left out` : 'One of its pictures was moved or deleted, so it’s left out');
   }
 
-  window.Wall = { set, setMany, startWith, pick, addPaths, recent, picking: () => !!(ws && ws.adding), editing: () => !!ws, refreshBar: showBar };
+  window.Wall = { set, setMany, startWith, pick, addPaths, save, recent, picking: () => !!(ws && ws.adding), editing: () => !!ws, refreshBar: showBar };
 
   // Go to source: open the page/post a picture was saved from (see main.js, GO TO SOURCE).
   window.openSource = async path => {

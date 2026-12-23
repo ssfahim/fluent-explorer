@@ -60,7 +60,10 @@ function wallAdd(paths, pool, added, max, poolMax) {
   const P = paths.slice(), Q = pool.slice();
   let n = 0, skipped = 0, dup = 0;
   for (const a of added) {
-    if (Q.includes(a)) { dup++; continue; }
+    if (Q.includes(a)) { // already to choose from: on the wallpaper if it isn't and there is room
+      if (!P.includes(a) && P.length < max) { P.push(a); n++; } else dup++;
+      continue;
+    }
     if (Q.length >= poolMax) { skipped++; continue; }
     Q.push(a); n++;
     if (P.length < max) P.push(a);
@@ -68,4 +71,16 @@ function wallAdd(paths, pool, added, max, poolMax) {
   return { paths: P, pool: Q, added: n, skipped, dup };
 }
 
-module.exports = { wallLayout, compositions, wallOrder, wallHomeDir, wallAdd };
+// SAVED FOR LATER: one list shared by every wallpaper. Pictures set aside go to its front
+// (newest first), each once; only an explicit remove takes one off; `max` is the ceiling, the
+// oldest falling off the end.
+function wallSavedMerge(saved, setAside, removed, max) {
+  const gone = new Set(removed || []), out = [], seen = new Set();
+  for (const p of [...(setAside || []), ...(Array.isArray(saved) ? saved : [])]) {
+    if (typeof p !== 'string' || !p || gone.has(p) || seen.has(p)) continue;
+    seen.add(p); out.push(p);
+  }
+  return out.slice(0, max);
+}
+
+module.exports = { wallLayout, compositions, wallOrder, wallHomeDir, wallAdd, wallSavedMerge };

@@ -1110,7 +1110,7 @@ ipcMain.handle('session:load', async () => {
 const WALL_DIR = path.join(HOME, '.local/share/fluent-explorer/wallpapers');
 const WALL_RE = /^wall-\d+\.jpg$/;
 const WALL_MAX = 10;            // pictures on one wallpaper
-const WALL_POOL = 24;           // pictures to choose them from (the rest wait, set aside)
+const WALL_POOL = 2000;         // pictures saved for later (shared by every wallpaper), the ceiling
 
 function wallPath(p) {
   const fp = typeof p === 'string' ? normPath(p) : '';
@@ -1128,7 +1128,7 @@ async function wallInput(fp) {
 // The picture work runs in a system Node process (wall-worker.js): decoding pictures inside
 // Electron crashed the whole app (SIGTRAP). With no `node`, it runs here one job at a time.
 const WW = require('./wall-worker');
-const { wallOrder, wallHomeDir, wallAdd } = require('./wall-layout');
+const { wallOrder, wallHomeDir, wallAdd, wallSavedMerge } = require('./wall-layout');
 async function wallRun(req) {
   const nodeBin = findNode();
   if (nodeBin) {
@@ -1292,6 +1292,41 @@ function wallFocus(paths, f) {
   return out;
 }
 const wallUrl = fp => 'localthumb://' + encodeURI(fp).replace(/#/g, '%23').replace(/\?/g, '%3F');
+// SAVED FOR LATER: one list of pictures shared by every wallpaper (saved.json, 0600, newest
+// first). Every picture set aside in the editor goes in and stays until it is removed with ×;
+// the editor shows them all under the wallpaper, to put on with a click or a drag. Started, the
+// first time, from what earlier wallpapers had set aside.
+const WALL_SAVED = path.join(WALL_DIR, 'saved.json');
+let wallSavedQ = Promise.resolve();
+function wallSaved(setAside = [], removed = [], info = null) {
+  const run = wallSavedQ.then(async () => {
+    let list = null;
+    try { const d = JSON.parse(await fs.promises.readFile(WALL_SAVED, 'utf8')); if (d && Array.isArray(d.paths)) list = d.paths; } catch {}
+    const fresh = list === null;
+    if (fresh) { list = []; for (const e of await wallHistory()) list.push(...e.pool.filter(p => !e.paths.includes(p))); }
+    if (info) info.before = new Set(list); // read and changed in ONE turn of the queue
+    const out = wallSavedMerge(list, setAside, removed, WALL_POOL);
+    if (fresh || JSON.stringify(out) !== JSON.stringify(list)) {
+      await fs.promises.mkdir(WALL_DIR, { recursive: true });
+      await fs.promises.writeFile(WALL_SAVED + '.tmp', JSON.stringify({ paths: out }), { mode: 0o600 });
+      await fs.promises.rename(WALL_SAVED + '.tmp', WALL_SAVED);
+    }
+    return out;
+  });
+  wallSavedQ = run.catch(() => {});
+  return run;
+}
+// Save pictures for later from anywhere (Explorer's right-click), editing or not.
+ipcMain.handle('wall:save', async (ev, list) => {
+  const got = [];
+  for (const p of (Array.isArray(list) ? list : []).slice(0, WALL_POOL)) { try { const fp = wallPath(p); await fs.promises.access(fp); got.push(fp); } catch {} }
+  if (!got.length) return { ok: 0, error: 'not a picture' };
+  const info = {};
+  const all = await wallSaved(got, [], info);
+  if (wallPending) wallOp(() => wallPending ? wallPreview(wallPending.paths, wallPending.focus, wallPending.pool) : null).then(r => wallChanged(null, r));
+  return { ok: 1, added: new Set(got.filter(p => !info.before.has(p))).size, total: all.length };
+});
+
 // THE EDITOR: one wallpaper being edited at a time, shown in the window that owns it. Any
 // Fluent window can add pictures to it (click while adding, drag onto it, right-click); every
 // change runs through wallOp, one after another, each reading wallPending as it is THEN, so two
@@ -1302,8 +1337,13 @@ let wallQ = Promise.resolve();
 function wallOp(fn) { const run = wallQ.then(fn); wallQ = run.catch(() => {}); return run; }
 const wallMadeKey = (paths, focus) => JSON.stringify(paths.map(p => (focus && focus[p]) || null));
 async function wallPreview(paths, focus = {}, pool = paths) {
-  pool = [...new Set([...paths, ...pool])];
   const gen = wallGen;
+  // The pictures to choose from: these, then everything saved for later (set-aside ones join
+  // it here), leaving out files that are gone.
+  const onSet = new Set(paths);
+  const saved = await wallSaved(pool.filter(p => !onSet.has(p)));
+  const there = await Promise.all(saved.map(p => onSet.has(p) ? null : fs.promises.access(p).then(() => p, () => null)));
+  pool = [...paths, ...there.filter(Boolean)];
   try {
     const scr = wallScreen();
     let file = null, r = { cells: [] };
@@ -1320,8 +1360,12 @@ async function wallPreview(paths, focus = {}, pool = paths) {
     wallPending = { file, paths, pool, focus, made: wallMadeKey(paths, focus) };
     // Each picture's space, so the window can let the user drag it (none for one narrow picture).
     const cells = await Promise.all((r.cells || []).map(async (c, i) => ({ ...c, url: await resolveDisplayPath(paths[i]).then(wallUrl, () => null), path: paths[i] })));
-    const on = new Set(paths); // on the wallpaper in its order, then the ones set aside
-    const pics = await Promise.all([...paths, ...pool.filter(p => !on.has(p))].map(async p => ({ path: p, name: path.basename(p), on: on.has(p), url: await resolveDisplayPath(p).then(wallUrl, () => null) })));
+    // On the wallpaper (in its order, with a display copy), then the saved ones: those get no
+    // url here (there can be thousands); the editor loads their small thumbnails as they show.
+    const pics = [
+      ...await Promise.all(paths.map(async p => ({ path: p, name: path.basename(p), on: true, url: await resolveDisplayPath(p).then(wallUrl, () => null) }))),
+      ...pool.slice(paths.length).map(p => ({ path: p, name: path.basename(p), on: false, url: null })),
+    ];
     wallLast = { ok: 1, url: file ? 'localthumb://' + file : null, count: paths.length, W: scr.W, H: scr.H, cells, pics, max: WALL_MAX, poolMax: WALL_POOL };
     return { ...wallLast };
   } catch (e) { dbg({ event: 'wallpaper_preview_fail', error: e.message }); return { ok: 0, error: e.message }; }
@@ -1399,7 +1443,7 @@ ipcMain.handle('wall:addPaths', (ev, list) => { const gen0 = wallGen, had = !!wa
   }
   if (!got.length) return { ok: 0, error: bad ? 'not a picture' : 'nothing to add', bad };
   if (!wallPending) { wallStart(ev); wallPending = { file: null, paths: [], pool: [], focus: {} }; }
-  const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, WALL_POOL);
+  const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, Infinity); // the saved list trims itself (oldest off the end)
   dbg({ event: 'wallpaper_add', added: a.added, skipped: a.skipped });
   if (!a.added) return { ok: 1, nochange: 1, added: 0, skipped: a.skipped, dup: a.dup, bad, poolMax: WALL_POOL }; // nothing to redraw
   const r = await wallPreview(a.paths, pend.focus, a.pool);
@@ -1412,11 +1456,13 @@ ipcMain.handle('wall:shuffle', (ev, f) => wallOp(() => wallPending && wallPendin
 // The same pictures in the order the user put them in, minus any they crossed out.
 // `list`: the pictures on the wallpaper, in order; `pool` (optional): every picture to choose
 // from, when the user dropped some from it. Only pictures already in the preview are accepted.
-ipcMain.handle('wall:arrange', (ev, list, f, pool) => wallOp(() => {
+ipcMain.handle('wall:arrange', (ev, list, f, pool) => wallOp(async () => {
   if (!wallPending) return { ok: 0, error: 'no preview' };
   const keep = pool == null ? wallPending.pool : wallOrder(wallPending.pool, pool);
   const next = keep && wallOrder(keep, list);
   if (!next || next.length > WALL_MAX) return { ok: 0, error: 'those aren’t the pictures in the preview' };
+  const dropped = wallPending.pool.filter(p => !keep.includes(p)); // × on a saved one: off the saved list
+  if (dropped.length) await wallSaved([], dropped);
   return wallPreview(next, { ...wallPending.focus, ...wallFocus(wallPending.paths, f) }, keep);
 }).then(r => wallChanged(ev, r)));
 // Pick pictures from anywhere (a file dialog that opens in the folder most of them came from).
@@ -1442,7 +1488,7 @@ ipcMain.handle('wall:add', async ev => {
 function addFromDialog(ev, got) {
   return wallOp(async () => {
     if (!wallPending) { wallStart(ev); wallPending = { file: null, paths: [], pool: [], focus: {} }; }
-    const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, WALL_POOL);
+    const pend = wallPending, a = wallAdd(pend.paths, pend.pool, got, WALL_MAX, Infinity); // the saved list trims itself (oldest off the end)
     if (!a.added) return { ok: 1, nochange: 1, added: 0, skipped: a.skipped, dup: a.dup, poolMax: WALL_POOL };
     const r = await wallPreview(a.paths, pend.focus, a.pool);
     if (r.ok) Object.assign(r, { added: a.added, skipped: a.skipped, dup: a.dup });
@@ -1472,10 +1518,10 @@ ipcMain.handle('wall:previewSet', (_, f) => wallOp(async () => {
     await wallApply(file);
     await wallHistory(l => { // already on disk, so it may have just been picked up as an unnamed one
       const i = l.findIndex(x => x.file === file); if (i >= 0) l.splice(i, 1);
-      l.push({ file, paths: pend.paths, pool: pend.pool || pend.paths, focus: pend.focus || {}, t: Date.now() });
+      l.push({ file, paths: pend.paths, pool: pend.paths, focus: pend.focus || {}, t: Date.now() }); // set-aside ones live in saved.json
     })
       .catch(e => dbg({ event: 'wallpaper_history_fail', error: e.message })); // it is set either way; listed next time
-    dbg({ event: 'wallpaper_set', count: pend.paths.length, setAside: (pend.pool || []).length - pend.paths.length });
+    dbg({ event: 'wallpaper_set', count: pend.paths.length, saved: (pend.pool || []).length - pend.paths.length });
     return { ok: 1, count: pend.paths.length };
   } catch (e) { dbg({ event: 'wallpaper_fail', error: e.message }); return { ok: 0, error: e.message }; }
 }));

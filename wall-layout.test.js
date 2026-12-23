@@ -56,3 +56,19 @@ test('added pictures fill the wallpaper up to the most, the rest are set aside',
   const r = wallAdd(['/a', '/b'], ['/a', '/b', '/c'], ['/d', '/a', '/e', '/f'], 3, 5);
   assert.deepStrictEqual(r, { paths: ['/a', '/b', '/d'], pool: ['/a', '/b', '/c', '/d', '/e'], added: 2, skipped: 1, dup: 1 });
 });
+const { wallSavedMerge } = require('./wall-layout');
+test('set-aside pictures join the saved list at the front, once each, and stay', () => {
+  assert.deepStrictEqual(wallSavedMerge(['/a', '/b'], ['/c', '/a'], [], 10), ['/c', '/a', '/b']);
+  assert.deepStrictEqual(wallSavedMerge(['/a', '/b'], [], [], 10), ['/a', '/b']); // putting one on never removes it
+});
+test('only an explicit remove takes a picture off the saved list; the list has a ceiling', () => {
+  assert.deepStrictEqual(wallSavedMerge(['/a', '/b', '/c'], [], ['/b'], 10), ['/a', '/c']);
+  assert.deepStrictEqual(wallSavedMerge(['/a', '/b'], ['/x', '/y'], [], 3), ['/x', '/y', '/a']);
+  assert.deepStrictEqual(wallSavedMerge(null, ['/a', 3, null], [], 10), ['/a']); // junk in, nothing odd out
+});
+test('adding a saved picture puts it on the wallpaper when there is room', () => {
+  const r = wallAdd(['/a'], ['/a', '/s'], ['/s'], 3, 10);
+  assert.deepStrictEqual([r.paths, r.pool, r.added, r.dup], [['/a', '/s'], ['/a', '/s'], 1, 0]);
+  const full = wallAdd(['/a'], ['/a', '/s'], ['/s'], 1, 10);
+  assert.deepStrictEqual([full.paths, full.added, full.dup], [['/a'], 0, 1]);
+});
