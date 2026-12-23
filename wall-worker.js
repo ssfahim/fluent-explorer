@@ -50,23 +50,29 @@ async function place(sharp, open, fp, c, focus, auto) {
     cell: { ...c, sw: raw.width, sh: raw.height, z, left, top } };
 }
 
-// One picture the size of the screen. Pictures are read ONE AT A TIME, never together.
+// `par` pictures at a time (each decoded only to its space's size): one at a time made a
+// 10-picture wallpaper take ~2 s for every change in the editor. The worker process reads 4 at
+// once; main.js's in-Electron fallback keeps 1 (several decodes at once crashed Electron).
+async function mapLimit(list, n, fn) {
+  const out = new Array(list.length); let next = 0;
+  const run = async () => { while (next < list.length) { const i = next++; out[i] = await fn(list[i], i); } };
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, run));
+  return out;
+}
+
+// One picture the size of the screen.
 // `focus[i]` ({fx, fy}) places picture i inside its space; `cells` says where each one went.
-async function compose(sharp, open, { paths, W, H, out, focus = [] }) {
+async function compose(sharp, open, { paths, W, H, out, focus = [], par = 1 }) {
   let img, cells = [];
   const d0 = paths.length === 1 ? await dims(open, paths[0]) : null;
   if (!d0 || d0.w / d0.h >= FILLS) { // several pictures, or one wide one cropped to fill
     let spaces = [{ x: 0, y: 0, w: W, h: H }];
     if (!d0) {
-      const aspects = [];
-      for (const fp of paths) { const d = await dims(open, fp); aspects.push(d.w / d.h); }
+      const aspects = await mapLimit(paths, par, async fp => { const d = await dims(open, fp); return d.w / d.h; });
       spaces = wallLayout(aspects, W, H);
     }
-    const parts = [];
-    for (let i = 0; i < paths.length; i++) {
-      const p = await place(sharp, open, paths[i], spaces[i], focus[i], d0 ? 'middle' : 'attention');
-      parts.push(p.part); cells.push(p.cell);
-    }
+    const placed = await mapLimit(paths, par, (fp, i) => place(sharp, open, fp, spaces[i], focus[i], d0 ? 'middle' : 'attention'));
+    const parts = placed.map(p => p.part); cells = placed.map(p => p.cell);
     img = sharp({ create: { width: W, height: H, channels: 3, background: BLACK } }).composite(parts);
   } else { // one narrow picture, whole, in the middle on black: nothing to move
     img = (await open(paths[0])).resize(W, H, { fit: 'contain', background: BLACK }).flatten({ background: BLACK });
@@ -85,7 +91,7 @@ if (require.main === module) {
     let r;
     try {
       const req = JSON.parse(process.argv[2] || '{}');
-      r = req.op === 'dims' ? { ok: 1, ...(await dims(open, req.path)) } : await compose(sharp, open, req);
+      r = req.op === 'dims' ? { ok: 1, ...(await dims(open, req.path)) } : await compose(sharp, open, { ...req, par: 4 });
     } catch (e) { r = { ok: 0, error: e.message }; }
     process.stdout.write(JSON.stringify(r));
   })();

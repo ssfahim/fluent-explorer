@@ -72,3 +72,15 @@ test('adding a saved picture puts it on the wallpaper when there is room', () =>
   const full = wallAdd(['/a'], ['/a', '/s'], ['/s'], 1, 10);
   assert.deepStrictEqual([full.paths, full.added, full.dup], [['/a'], 0, 1]);
 });
+const { wallMove } = require('./wall-layout');
+test('a saved picture dragged in the list goes just before the one it was dropped on, or to the end', () => {
+  assert.deepStrictEqual(wallMove(['/a', '/b', '/c', '/d'], '/d', '/b'), ['/a', '/d', '/b', '/c']);
+  assert.deepStrictEqual(wallMove(['/a', '/b', '/c'], '/a', '/c'), ['/b', '/a', '/c']);
+  assert.deepStrictEqual(wallMove(['/a', '/b', '/c'], '/a', null), ['/b', '/c', '/a']);
+  assert.deepStrictEqual(wallMove(['/a', '/b'], '/a', '/a'), ['/a', '/b']);
+  assert.deepStrictEqual(wallMove(['/a', '/b'], '/x', '/a'), ['/a', '/b']); // not in it: nothing changes, nothing added
+  assert.deepStrictEqual(wallMove(['/a', '/b'], '/a', '/x'), ['/b', '/a']);
+});
+test('pictures already saved keep the place they were sorted to when set aside again', () => {
+  assert.deepStrictEqual(wallSavedMerge(['/a', '/b', '/c'], ['/c', '/b', '/n'], [], 10), ['/n', '/a', '/b', '/c']);
+});

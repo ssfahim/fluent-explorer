@@ -954,7 +954,6 @@ document.addEventListener('mousemove',e=>{
       const el=document.elementFromPoint(e.clientX,e.clientY);
       const tile=el&&el.closest('.gi,.li,.ti');
       clearDropHi();
-      const pv=document.querySelector('.wall-pv');if(pv)pv.classList.toggle('drop',!!(el&&pv.contains(el))); // onto the wallpaper editor
       if(tile&&tile.getAttribute('data-isdir')==='1'&&tile.getAttribute('data-path')!==dragState.srcPath){tile.classList.add('dov');dragState.dropTile=tile;}
       else dragState.dropTile=null;
     }
@@ -980,12 +979,6 @@ document.addEventListener('mouseup',async e=>{
   const st=dragState;dragState=null;document.body.style.cursor='';clearDropHi();
   if(!st.active)return; // a click, not a drag — let selection handle it
   dragJustHappened=true;setTimeout(()=>dragJustHappened=false,0);
-  // Dropped on the wallpaper editor: ADD the picture(s) to it. Never a move or copy.
-  const pv=document.querySelector('.wall-pv');if(pv)pv.classList.remove('drop');
-  const over=document.elementFromPoint(e.clientX,e.clientY);
-  if(pv&&over&&pv.contains(over)&&window.Wall){const t=tabOfPane(panes[st.srcPaneIdx]);
-    const ps=t&&t.sel.has(st.srcName)?t.filtered.filter(x=>t.sel.has(x.name)&&x.isImage).map(x=>x.path):[st.srcPath];
-    Wall.addPaths(ps);return}
   // Destination: a folder tile under the cursor, else the pane under the cursor (its current folder).
   let dest=null,destPaneIdx=-1;
   if(st.dropTile){dest=st.dropTile.getAttribute('data-path');}
@@ -1002,11 +995,12 @@ document.addEventListener('mouseup',async e=>{
   if(panes[st.srcPaneIdx])await loadDirInto(panes[st.srcPaneIdx]);                       // source files moved out
   if(destPaneIdx>=0&&destPaneIdx!==st.srcPaneIdx)await loadDirInto(panes[destPaneIdx]);  // empty-area drop target
 });
-// Pointer left the window during a drag → hand off to a native OS drag (drag-out to other apps).
+// Pointer left the window during a drag → hand off to a native OS drag (drag-out to other apps,
+// or onto the wallpaper window). A selected file takes the whole selection with it.
 window.addEventListener('mouseout',e=>{
   if(dragState&&dragState.active&&(e.relatedTarget===null||e.relatedTarget.nodeName==='HTML')){
-    const src=dragState.srcPath;dragState=null;document.body.style.cursor='';clearDropHi();
-    api.nativeDrag(src);
+    const st=dragState,t=tabOfPane(panes[st.srcPaneIdx]);dragState=null;document.body.style.cursor='';clearDropHi();
+    api.nativeDrag(t&&t.sel.has(st.srcName)?t.filtered.filter(x=>t.sel.has(x.name)).map(x=>x.path):st.srcPath);
   }
 });
 
