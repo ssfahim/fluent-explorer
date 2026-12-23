@@ -411,7 +411,7 @@
     }
     const pv = document.querySelector('.wall-pv');
     if (pv && pv.contains(document.activeElement)) {
-      if (e.key === 'Tab') return;
+      if (e.key === 'Tab' || ((e.ctrlKey || e.metaKey) && e.key !== 's' && e.key !== 'S')) return; // Ctrl+W etc. stay the window's
       e.stopImmediatePropagation(); // the folder behind must not act on keys meant for the editor
       if (e.key === 'Escape') { e.preventDefault(); cancelPreview(); }
       else if ((e.key === 's' || e.key === 'S') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); shuffle(); }
