@@ -148,6 +148,9 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   `select-type pictures|videos|documents`, `select-all`, `select-none`, `new-folder`,
   `rename <old> <new>`, `copy`, `cut`, `paste`. Through a socket only you can open, never a network
   port. **F1** lists every keyboard shortcut.
+- **Readable without an emoji font.** Toolbar, sidebar and file icons are drawn as SVG (file
+  types also labelled: PDF, ZIP, XLS…), so a fresh system or a screenshot-reading agent sees real
+  icons, not empty boxes; menus then show their words only.
 - **Big folders stay fast.** Only the rows on screen are built (a virtual list): in a folder of
   10,000 files, select all takes ~30 ms and a click ~15 ms (it was ~350 ms and ~85 ms).
 - **For screen readers, voice control and AI agents.** Every button, drop-down, tab and place has
