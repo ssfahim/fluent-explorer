@@ -504,8 +504,11 @@ app.whenReady().then(() => {
   // Always build the accessibility tree (roles and names of every control and file), not only
   // when Chromium happens to notice a screen reader: agents and voice control read it too.
   app.setAccessibilitySupportEnabled(true);
-  // Read by now: programs started from here (terminal, Open with) must not inherit it.
-  if (process.env.ACCESSIBILITY_ENABLED === '1' && !process.env.FX_KEEP_A11Y_ENV) delete process.env.ACCESSIBILITY_ENABLED;
+  // Chromium reads ACCESSIBILITY_ENABLED when its first window joins the bus; after that,
+  // programs started from here (terminal, Open with) must not inherit it.
+  app.once('browser-window-created', (_, w) => w.once('show', () => setTimeout(() => {
+    if (process.env.ACCESSIBILITY_ENABLED === '1') delete process.env.ACCESSIBILITY_ENABLED;
+  }, 3000)));
   // Register protocol to serve local files — more reliable than file:// which gets blocked by CSP
   protocol.registerFileProtocol('localthumb', (request, callback) => {
     // URL format: localthumb://FILEPATH
