@@ -33,8 +33,19 @@ echo "  ✓ ffmpeg, smbclient, cifs-utils, clipboard tools"
 echo "[3/5] Copying files..."
 DIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$APP"
-for f in package.json main.js preload.js thumb-worker.js wallpaper-ui.js wall-layout.js wall-worker.js explorer.html photos.html wallpaper.html icon.svg icon-explorer.png icon-photos.png uninstall.sh LICENSE README.md; do
+for f in package.json main.js uninstall.sh LICENSE README.md AGENTS.md; do
   [ -f "$DIR/$f" ] && cp "$DIR/$f" "$APP/"
+done
+# Code folders are replaced whole (they hold no user data), so a file removed from the repo is
+# removed here too.
+for d in app windows workers assets; do
+  rm -rf "$APP/$d.new" && cp -r "$DIR/$d" "$APP/$d.new" && find "$APP/$d.new" -name .DS_Store -delete
+  rm -rf "$APP/$d" && mv "$APP/$d.new" "$APP/$d"
+done
+# The code used to sit loose at the top. Those old copies are set aside, never deleted: main.js
+# stays at the top as the entry point the launchers and other tools start.
+for f in preload.js thumb-worker.js wallpaper-ui.js wall-layout.js wall-worker.js explorer.html photos.html wallpaper.html icon.svg icon-explorer.png icon-photos.png; do
+  [ -f "$APP/$f" ] && { mkdir -p "$APP/.before-folders"; mv -f "$APP/$f" "$APP/.before-folders/"; }
 done
 
 echo "[4/5] Installing Electron + sharp..."
@@ -62,8 +73,8 @@ chmod +x "$APP/launch-photos.sh"
 mkdir -p "$HOME/.local/bin"
 ln -sf "$APP/launch-explorer.sh" "$HOME/.local/bin/fluent-explorer"
 
-ICON="$APP/icon.svg"
-command -v rsvg-convert &>/dev/null && rsvg-convert -w 256 -h 256 "$APP/icon.svg" -o "$APP/icon.png" 2>/dev/null && ICON="$APP/icon.png"
+ICON="$APP/assets/icon.svg"
+command -v rsvg-convert &>/dev/null && rsvg-convert -w 256 -h 256 "$APP/assets/icon.svg" -o "$APP/icon.png" 2>/dev/null && ICON="$APP/icon.png"
 mkdir -p "$APPS"
 
 cat > "$APPS/win-explorer.desktop" << EOF
@@ -71,7 +82,7 @@ cat > "$APPS/win-explorer.desktop" << EOF
 Name=Fluent Explorer
 Comment=Windows 11 Style File Manager
 Exec=$APP/launch-explorer.sh %U
-Icon=$APP/icon-explorer.png
+Icon=$APP/assets/icon-explorer.png
 StartupWMClass=Fluent-Explorer
 Terminal=false
 Type=Application
@@ -85,7 +96,7 @@ cat > "$APPS/win-photos.desktop" << EOF
 Name=Fluent Photos
 Comment=Windows 11 Style Photo Viewer
 Exec=$APP/launch-photos.sh %f
-Icon=$APP/icon-photos.png
+Icon=$APP/assets/icon-photos.png
 StartupWMClass=Fluent-Photos
 Terminal=false
 Type=Application

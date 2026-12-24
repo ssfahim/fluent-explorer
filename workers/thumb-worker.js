@@ -16,7 +16,7 @@ const readline = require('readline');
 
 let sharp = null;
 try {
-  sharp = require(path.join(__dirname, 'node_modules', 'sharp'));
+  sharp = require(path.join(__dirname, '..', 'node_modules', 'sharp'));
   sharp.cache(false); // nothing here is decoded twice
 } catch (e) {
   process.stdout.write(JSON.stringify({ id: 0, fatal: 'sharp unavailable: ' + e.message }) + '\n');

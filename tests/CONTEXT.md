@@ -1,0 +1,19 @@
+# tests - unit tests
+
+One job: prove the pure parts. `wall-layout.test.js` covers the layout and saved-list rules;
+`wall-worker.test.js` composes real (made-up) pictures with `sharp`.
+
+## Inputs
+- Working (this run): the test for the file you changed
+- Reference (every run): `../workers/wall-layout.js`, `../workers/wall-worker.js`
+
+## Process
+1. Run `node --test tests/` from the repo root; with `sharp` from the install folder:
+   `NODE_PATH=~/.local/share/win-explorer/node_modules node --test tests/`.
+2. Fixtures are made up (coloured squares), never real pictures.
+
+## Outputs
+- pass/fail on the terminal
+
+## Check
+All pass; a new rule has a test that fails without it.

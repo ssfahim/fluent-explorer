@@ -6,6 +6,15 @@
 > **Confirm the deploy:** `head -1 ~/.cache/winex-debug.log` should show `"version":"1.10.0"`.
 > (The `winex-debug.log` in ~/Downloads is an old copy — always read the one in `~/.cache/`.)
 
+Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
+
+## v1.27.0 — Files in folders (ICM layout), nothing moved on disk
+
+- [ ] After `./install.sh`: Explorer, Photos (menu and `fluent-explorer --photos-reuse`), and the wallpaper window open as before; `~/.local/share/win-explorer` has `app/ windows/ workers/ assets/`, `main.js` on top, old loose files in `.before-folders/`.
+- [ ] Nothing lost: thumbnails appear at once (cache kept), open tabs and favourites come back, Recent wallpapers and Saved for later are as before, the wallpaper window keeps its Size.
+- [ ] `node _tools/check-scripts.js`, `NODE_PATH=~/.local/share/win-explorer/node_modules node --test tests/`, `python3 -I _tools/links.py` all pass.
+- Older entries below name files by their old top-level paths: they now live in `app/`, `windows/`, `workers/`, `tests/`.
+
 ## v1.18.0 — Recent wallpapers
 
 - [ ] 🖥️ Wallpapers (Explorer toolbar) or 🗂 (Photos viewer): every wallpaper set before is listed, newest use first; the one on the desktop is marked "Now". Wallpapers made before 1.18.0 are listed too.
@@ -28,7 +37,6 @@
 - [ ] 2+ pictures: Shuffle (or S) shows the same pictures in another order (never the same order twice in a row).
 - [ ] Cancel (or Esc) changes nothing and leaves no preview file in ~/.local/share/fluent-explorer/wallpapers.
 
-Before any manual round: `node check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
 ## v1.26.0 — Wallpaper pictures kept in the saved list
 

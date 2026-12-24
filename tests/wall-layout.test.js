@@ -1,7 +1,7 @@
-// node --test wall-layout.test.js
+// node --test tests/wall-layout.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { wallLayout } = require('./wall-layout');
+const { wallLayout } = require('../workers/wall-layout');
 
 const W = 2112, H = 1188, P = 2 / 3, L = 3 / 2;
 const rows = cells => new Set(cells.map(c => c.y)).size;
@@ -37,7 +37,7 @@ test('ten portraits go five over five', () => {
   const c = wallLayout(Array(10).fill(P), W, H); tiles(c);
   assert.deepStrictEqual([...new Set(c.map(x => x.y))].map(y => c.filter(x => x.y === y).length), [5, 5]);
 });
-const { wallOrder } = require('./wall-layout');
+const { wallOrder } = require('../workers/wall-layout');
 test('a new order or a smaller selection of the same pictures is accepted', () => {
   assert.deepStrictEqual(wallOrder(['/a', '/b', '/c'], ['/c', '/a', '/b']), ['/c', '/a', '/b']);
   assert.deepStrictEqual(wallOrder(['/a', '/b', '/c'], ['/b']), ['/b']);
@@ -46,7 +46,7 @@ test('anything else is refused: new or repeated pictures, nothing left, junk', (
   const cur = ['/a', '/b'];
   for (const bad of [['/a', '/x'], ['/a', '/a'], [], null, '/a', [1], [{}], ['/a', null]]) assert.strictEqual(wallOrder(cur, bad), null);
 });
-const { wallHomeDir, wallAdd } = require('./wall-layout');
+const { wallHomeDir, wallAdd } = require('../workers/wall-layout');
 test('the folder most of the pictures came from (the first one on a tie)', () => {
   assert.strictEqual(wallHomeDir(['/x/a.jpg', '/y/b.jpg', '/y/c.jpg']), '/y');
   assert.strictEqual(wallHomeDir(['/x/a.jpg', '/y/b.jpg']), '/x');
@@ -56,7 +56,7 @@ test('added pictures fill the wallpaper up to the most, the rest are set aside',
   const r = wallAdd(['/a', '/b'], ['/a', '/b', '/c'], ['/d', '/a', '/e', '/f'], 3, 5);
   assert.deepStrictEqual(r, { paths: ['/a', '/b', '/d'], pool: ['/a', '/b', '/c', '/d', '/e'], added: 2, skipped: 1, dup: 1 });
 });
-const { wallSavedMerge } = require('./wall-layout');
+const { wallSavedMerge } = require('../workers/wall-layout');
 test('set-aside pictures join the saved list at the front, once each, and stay', () => {
   assert.deepStrictEqual(wallSavedMerge(['/a', '/b'], ['/c', '/a'], [], 10), ['/c', '/a', '/b']);
   assert.deepStrictEqual(wallSavedMerge(['/a', '/b'], [], [], 10), ['/a', '/b']); // putting one on never removes it
@@ -72,7 +72,7 @@ test('adding a saved picture puts it on the wallpaper when there is room', () =>
   const full = wallAdd(['/a'], ['/a', '/s'], ['/s'], 1, 10);
   assert.deepStrictEqual([full.paths, full.added, full.dup], [['/a'], 0, 1]);
 });
-const { wallMove } = require('./wall-layout');
+const { wallMove } = require('../workers/wall-layout');
 test('a saved picture dragged in the list goes just before the one it was dropped on, or to the end', () => {
   assert.deepStrictEqual(wallMove(['/a', '/b', '/c', '/d'], '/d', '/b'), ['/a', '/d', '/b', '/c']);
   assert.deepStrictEqual(wallMove(['/a', '/b', '/c'], '/a', '/c'), ['/b', '/a', '/c']);

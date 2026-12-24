@@ -220,7 +220,7 @@ sudo apt install libvips-dev && SHARP_FORCE_GLOBAL_LIBVIPS=1 npm install --build
 - **Smoother large folders** — `content-visibility` virtualization skips offscreen rendering and
   thumbnails load via `IntersectionObserver` with lazy/async image decode.
 
-See [TESTING.md](TESTING.md) for a verification checklist.
+See [docs/TESTING.md](docs/TESTING.md) for a verification checklist.
 
 ---
 
@@ -390,16 +390,23 @@ xdg-mime default win-photos.desktop image/webp
 
 ```
 fluent-explorer/
-├── main.js              # Electron main process (shared by both apps)
-├── preload.js           # IPC bridge (shared by both windows)
-├── explorer.html         # File Manager UI (single HTML file)
-├── photos.html           # Photo Viewer UI (single HTML file)
-├── package.json
-├── install.sh
-├── uninstall.sh
-├── icon.svg
+├── AGENTS.md            # entry file for AI agents: where everything is, what to read first
+├── main.js              # entry point the launchers run; loads app/main.js
+├── app/                 # main process (main.js) and the IPC bridge (preload.js)
+├── windows/             # Explorer, Photos and wallpaper pages, plus wallpaper-ui.js
+├── workers/             # thumbnail and wallpaper picture work, layout maths
+├── tests/               # unit tests: node --test tests/
+├── assets/              # icons
+├── map/                 # system map: a card per part, what a change hits
+├── docs/                # TESTING.md checklist, design notes
+├── _tools/              # check-scripts.js, links.py, index.py
+├── install.sh, uninstall.sh, package.json
 └── README.md
 ```
+
+Every folder has a `CONTEXT.md` saying what it holds. The layout follows ICM (Interpretable
+Context Methodology, the `icm-architect` skill): an agent starts at `AGENTS.md`, then reads only
+the folder or card the task needs.
 
 ### Key Design Decisions
 
