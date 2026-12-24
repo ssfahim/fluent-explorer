@@ -143,6 +143,11 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   **Full-page sorting** (bottom left) makes the whole window scroll like a document, every saved
   picture at full height, for sorting a long list; dragging near the top or bottom scrolls by
   itself. **Done sorting** goes back.
+- **Scripts, voice control and agents** can drive the window: `fluent-explorer --cmd state` prints
+  the open folder, its items and the selection as JSON; also `--cmd open <folder>`, `select <names>`,
+  `select-type pictures|videos|documents`, `select-all`, `select-none`, `new-folder`,
+  `rename <old> <new>`, `copy`, `cut`, `paste`. Through a socket only you can open, never a network
+  port. **F1** lists every keyboard shortcut.
 - **Big folders stay fast.** Only the rows on screen are built (a virtual list): in a folder of
   10,000 files, select all takes ~30 ms and a click ~15 ms (it was ~350 ms and ~85 ms).
 - **For screen readers, voice control and AI agents.** Every button, drop-down, tab and place has

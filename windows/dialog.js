@@ -19,7 +19,7 @@
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   let seq = 0;
 
-  window.fxDialog = function fxDialog({ title = '', message = '', value, placeholder = '', ok = 'OK', cancel = 'Cancel' } = {}) {
+  window.fxDialog = function fxDialog({ title = '', message = '', value, placeholder = '', ok = 'OK', cancel = 'Cancel', mono = false } = {}) {
     return new Promise(resolve => {
       const id = 'fxd' + (++seq), back = document.createElement('div'), box = document.createElement('div');
       const prev = document.activeElement;
@@ -27,7 +27,7 @@
       box.className = 'fxd'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
       box.setAttribute('aria-labelledby', id + '-t'); box.id = id;
       const h = document.createElement('h2'); h.id = id + '-t'; h.textContent = title; box.appendChild(h);
-      if (message) { const p = document.createElement('p'); p.id = id + '-m'; p.textContent = message; box.appendChild(p); box.setAttribute('aria-describedby', p.id); }
+      if (message) { const p = document.createElement('p'); p.id = id + '-m'; p.textContent = message; if (mono) p.style.font = '12px ui-monospace,"DejaVu Sans Mono",monospace'; box.appendChild(p); box.setAttribute('aria-describedby', p.id); }
       let inp = null;
       if (value !== undefined) {
         inp = document.createElement('input'); inp.type = 'text'; inp.value = value; inp.placeholder = placeholder;

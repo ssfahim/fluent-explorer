@@ -298,6 +298,59 @@ function openInExplorer(dir) {
   createExplorerWindow();
 }
 
+// COMMANDS FOR SCRIPTS, VOICE CONTROL AND AGENTS: `fluent-explorer --cmd <command> [args]`
+// (app/cmd.js) sends one JSON line to this socket and prints the JSON reply. The socket is a
+// file only this user can open ($XDG_RUNTIME_DIR, 0600); never a network port. The page runs
+// the command (fxCmd in windows/explorer.html) with its arguments as data, never as code.
+const CMD_SOCK = path.join(process.env.XDG_RUNTIME_DIR || path.join(HOME, '.cache', 'fluent-explorer'), 'fluent-explorer.sock'); // a private (0700) folder either way
+function waitExplorerReady(ms = 15000) {
+  if (!explorerWin || explorerWin.isDestroyed()) createExplorerWindow();
+  const t0 = Date.now();
+  return new Promise((res, rej) => { const tick = () => explorerReady ? res() : Date.now() - t0 > ms ? rej(new Error('the window did not start')) : setTimeout(tick, 100); tick(); });
+}
+async function runCmd(req) {
+  const cmd = String(req && req.cmd || ''), args = Array.isArray(req && req.args) ? req.args.map(String).slice(0, 5000) : [];
+  const cwd = typeof (req && req.cwd) === 'string' && path.isAbsolute(req.cwd) ? req.cwd : HOME;
+  if (cmd === 'open') {
+    const p = args[0] ? path.resolve(cwd, args[0].replace(/^~(?=\/|$)/, HOME)) : '';
+    try { if (!fs.statSync(p).isDirectory()) return { ok: 0, error: 'not a folder: ' + p }; } catch { return { ok: 0, error: 'no such folder: ' + p }; }
+    if (explorerWin && !explorerWin.isDestroyed() && explorerReady) return explorerWin.webContents.executeJavaScript(`fxCmd("open",${JSON.stringify([p])})`);
+    openInExplorer(p); await waitExplorerReady();
+    return explorerWin.webContents.executeJavaScript(`fxCmd("wait-loaded",${JSON.stringify([p])})`);
+  }
+  await waitExplorerReady();
+  // Paths given relative to the caller's folder become absolute; plain names stay names.
+  const a = cmd === 'select' ? args.map(x => x.includes('/') ? path.resolve(cwd, x) : x) : args;
+  return explorerWin.webContents.executeJavaScript(`fxCmd(${JSON.stringify(cmd)},${JSON.stringify(a)})`);
+}
+async function startCmdServer() {
+  if (!process.env.XDG_RUNTIME_DIR) { try { fs.mkdirSync(path.dirname(CMD_SOCK), { recursive: true, mode: 0o700 }); fs.chmodSync(path.dirname(CMD_SOCK), 0o700); } catch {} }
+  // A socket left by a copy that died is ours to replace; a live one, or anything else, is not touched.
+  try {
+    const st = fs.lstatSync(CMD_SOCK);
+    if (!(st.isSocket() && st.uid === process.getuid())) { dbg({ event: 'cmd_socket_refused' }); return; }
+    const live = await new Promise(r => { const c = require('net').connect(CMD_SOCK); c.on('connect', () => { c.destroy(); r(true); }); c.on('error', () => r(false)); });
+    if (live) { dbg({ event: 'cmd_socket_in_use' }); return; }
+    fs.unlinkSync(CMD_SOCK);
+  } catch {}
+  const srv = require('net').createServer(c => {
+    let buf = '', taken = false; c.setEncoding('utf8'); c.setTimeout(60000, () => c.destroy());
+    c.on('data', d => {
+      if (taken) return; // one request per connection
+      buf += d; if (buf.length > 1 << 20) return c.destroy();
+      const i = buf.indexOf('\n'); if (i < 0) return;
+      taken = true;
+      let req; try { req = JSON.parse(buf.slice(0, i)); } catch { return c.end(JSON.stringify({ ok: 0, error: 'bad request' }) + '\n'); }
+      runCmd(req).then(r => c.end(JSON.stringify(r) + '\n'), e => c.end(JSON.stringify({ ok: 0, error: e.message }) + '\n'));
+    });
+    c.on('error', () => {});
+  });
+  // In a folder only this user can open; made 0600 as soon as it exists.
+  srv.listen(CMD_SOCK, () => { try { fs.chmodSync(CMD_SOCK, 0o600); } catch {} });
+  srv.on('error', e => dbg({ event: 'cmd_socket_fail', error: e.message }));
+  app.on('will-quit', () => { try { srv.close(); fs.unlinkSync(CMD_SOCK); } catch {} });
+}
+
 // OPEN THIS PICTURE, IN THE ONE PHOTOS WINDOW (`--photos-reuse <folder> <image>`): the newest
 // Photos window switches to it instead of a new window opening per request. Plain `--photos`
 // keeps opening its own window, as before.
@@ -524,6 +577,7 @@ app.whenReady().then(() => {
   else if (launchAsk.photosReuse) showInPhotos(launchAsk.photosReuse[0], launchAsk.photosReuse[1]);
   else if (isPhotosOnly) createPhotosWindow(process.argv[3] || path.join(HOME, 'Pictures'), process.argv[4] || '');
   else createExplorerWindow();
+  startCmdServer().catch(() => {}); // fluent-explorer --cmd ... (scripts, voice control, agents)
   detectPriorUncleanExit(); // did the LAST session die without a clean shutdown? (OOM-kill etc.)
   checkPriorOOM();          // also try the kernel log for the *reason* (best-effort; needs journal perms)
   startMemorySampler();     // log the per-process memory curve + heartbeat the liveness marker
