@@ -158,22 +158,26 @@ const SELECT_ITEMS=()=>[['Select all',()=>selectBy('all')],['Select none',()=>se
 // main's private socket → here). Each returns plain data; nothing here runs text it was sent.
 async function fxCmd(cmd,args){const pane=focusedPane(),t=ct();args=Array.isArray(args)?args.map(String):[];
   const byName=n=>t.filtered.find(e=>e.name===n);
+  const loaded=async()=>{for(let i=0;i<150&&(ct()._loading||focusedPane().el.querySelector('.loading'));i++)await new Promise(r=>setTimeout(r,100))}; // every 500-entry page in
   const state=()=>({ok:1,path:ct().path,items:ct().filtered.map(e=>({name:e.name,kind:kindOf(e)})),selected:[...ct().sel]});
   switch(cmd){
     case 'state':return state();
     case 'open':openFolderTab(args[0]); // then as wait-loaded
     case 'wait-loaded':{const n=x=>String(x||'').replace(/\/+$/,'')||'/';for(let i=0;i<150;i++){if(n(ct().path)===n(args[0])&&!focusedPane().el.querySelector('.loading')&&!ct()._loading)return state();await new Promise(r=>setTimeout(r,100))}return{...state(),ok:0,error:'still loading'}}
-    case 'select':{const want=[],missing=[];for(const a of args){const n=a.includes('/')?a.slice(a.lastIndexOf('/')+1):a,dir=a.includes('/')?(a.slice(0,a.lastIndexOf('/'))||'/'):null;
-        if(dir&&dir!==ct().path){await nav(dir);for(let i=0;i<50&&!ct().filtered.length;i++)await new Promise(r=>setTimeout(r,100))}
-        if(ct().filtered.some(e=>e.name===n))want.push(n);else missing.push(a)}
+    case 'select':{const want=[],missing=[],dirOf=a=>a.includes('/')?(a.slice(0,a.lastIndexOf('/'))||'/'):null;
+      const dirs=[...new Set(args.map(dirOf).filter(Boolean))];
+      if(dirs.length>1)return{ok:0,error:'select: give names, or paths in one folder'};
+      if(dirs[0]&&dirs[0]!==ct().path)await nav(dirs[0]);
+      await loaded();
+      for(const a of args){const n=a.includes('/')?a.slice(a.lastIndexOf('/')+1):a;if(ct().filtered.some(e=>e.name===n))want.push(n);else missing.push(a)}
       ct().sel=new Set(want);syncSelectionCSS(focusedPane());const i=ct().filtered.findIndex(e=>e.name===want[0]);if(i>=0)showItem(focusedPane(),i);
       return {...state(),...(missing.length?{missing}:{})}}
-    case 'select-type':if(!['pictures','videos','documents'].includes(args[0]))return{ok:0,error:'select-type: pictures, videos or documents'};selectBy(args[0]);return state();
+    case 'select-type':await loaded();if(!['pictures','videos','documents'].includes(args[0]))return{ok:0,error:'select-type: pictures, videos or documents'};selectBy(args[0]);return state();
     case 'select-all':selectBy('all');return state();
     case 'select-none':selectBy('none');return state();
     case 'new-folder':{const r=await api.newFolder(t.path);if(!r||!r.ok)return{ok:0,error:(r&&r.error)||'failed'};await addEntries([r.path]);t.sel=new Set([r.name]);syncSelectionCSS(pane);return{...state(),created:r.name}}
     case 'rename':{const e=byName(args[0]);if(!e||!args[1])return{ok:0,error:'rename <name> <new name>'};const r=await api.smartRename(e.path,args[1]);
-      if(r&&r.exists)return{ok:0,error:'“'+args[1]+'” already exists'};if(!r||!r.ok)return{ok:0,error:(r&&r.error)||'failed'};await loadDir();return state()}
+      if(r&&r.exists)return{ok:0,error:'“'+args[1]+'” already exists'};if(!r||!r.ok)return{ok:0,error:(r&&r.error)||'failed'};await loadDir();await loaded();return state()}
     case 'copy':if(!t.sel.size)return{ok:0,error:'nothing selected'};await copySel();return{ok:1,copied:[...t.sel]};
     case 'cut':if(!t.sel.size)return{ok:0,error:'nothing selected'};await cutSel();return{ok:1,cut:[...t.sel]};
     case 'paste':await pasteHere();return state();
@@ -1224,11 +1228,11 @@ async function showOpenWith(p){
 let fxIsFS=false;
 if(window.api&&window.api.onFullScreen) window.api.onFullScreen(on=>{ fxIsFS=on; document.body.classList.toggle('fs',on); });
 document.addEventListener('keydown',e=>{
-  if(e.key==='F1'){e.preventDefault();showShortcuts();return;}
   if(e.key==='F11'){ e.preventDefault(); if(window.api&&api.winToggleFullScreen)api.winToggleFullScreen(); return; }
   if(e.key==='Escape'&&fxIsFS){ if(window.api&&api.winSetFullScreen)api.winSetFullScreen(false); return; }
   if(document.querySelector('.modal-bg'))return;
   const inEditable=/^(input|textarea|select)$/i.test(e.target.tagName)||e.target.isContentEditable;
+  if(e.key==='F1'){e.preventDefault();if(!inEditable&&!document.querySelector('.fxd'))showShortcuts();return;}
   // Address-bar / search shortcuts work regardless of focus
   if(e.ctrlKey&&(e.key==='l'||e.key==='L')){e.preventDefault();editAddress();return;}
   if(e.altKey&&(e.key==='d'||e.key==='D')){e.preventDefault();editAddress();return;}

@@ -302,7 +302,7 @@ function openInExplorer(dir) {
 // (app/cmd.js) sends one JSON line to this socket and prints the JSON reply. The socket is a
 // file only this user can open ($XDG_RUNTIME_DIR, 0600); never a network port. The page runs
 // the command (fxCmd in windows/explorer.html) with its arguments as data, never as code.
-const CMD_SOCK = path.join(process.env.XDG_RUNTIME_DIR || path.join(HOME, '.cache'), 'fluent-explorer.sock');
+const CMD_SOCK = path.join(process.env.XDG_RUNTIME_DIR || path.join(HOME, '.cache', 'fluent-explorer'), 'fluent-explorer.sock'); // a private (0700) folder either way
 function waitExplorerReady(ms = 15000) {
   if (!explorerWin || explorerWin.isDestroyed()) createExplorerWindow();
   const t0 = Date.now();
@@ -323,9 +323,16 @@ async function runCmd(req) {
   const a = cmd === 'select' ? args.map(x => x.includes('/') ? path.resolve(cwd, x) : x) : args;
   return explorerWin.webContents.executeJavaScript(`fxCmd(${JSON.stringify(cmd)},${JSON.stringify(a)})`);
 }
-function startCmdServer() {
-  // A socket left by a copy that died is ours to replace; anything else at that path is not touched.
-  try { const st = fs.lstatSync(CMD_SOCK); if (!(st.isSocket() && st.uid === process.getuid())) { dbg({ event: 'cmd_socket_refused' }); return; } fs.unlinkSync(CMD_SOCK); } catch {}
+async function startCmdServer() {
+  if (!process.env.XDG_RUNTIME_DIR) { try { fs.mkdirSync(path.dirname(CMD_SOCK), { recursive: true, mode: 0o700 }); fs.chmodSync(path.dirname(CMD_SOCK), 0o700); } catch {} }
+  // A socket left by a copy that died is ours to replace; a live one, or anything else, is not touched.
+  try {
+    const st = fs.lstatSync(CMD_SOCK);
+    if (!(st.isSocket() && st.uid === process.getuid())) { dbg({ event: 'cmd_socket_refused' }); return; }
+    const live = await new Promise(r => { const c = require('net').connect(CMD_SOCK); c.on('connect', () => { c.destroy(); r(true); }); c.on('error', () => r(false)); });
+    if (live) { dbg({ event: 'cmd_socket_in_use' }); return; }
+    fs.unlinkSync(CMD_SOCK);
+  } catch {}
   const srv = require('net').createServer(c => {
     let buf = '', taken = false; c.setEncoding('utf8'); c.setTimeout(60000, () => c.destroy());
     c.on('data', d => {
@@ -338,9 +345,9 @@ function startCmdServer() {
     });
     c.on('error', () => {});
   });
-  const um = process.umask(0o177); // made 0600 from the start
-  srv.listen(CMD_SOCK, () => { process.umask(um); try { fs.chmodSync(CMD_SOCK, 0o600); } catch {} });
-  srv.on('error', e => { process.umask(um); dbg({ event: 'cmd_socket_fail', error: e.message }); });
+  // In a folder only this user can open; made 0600 as soon as it exists.
+  srv.listen(CMD_SOCK, () => { try { fs.chmodSync(CMD_SOCK, 0o600); } catch {} });
+  srv.on('error', e => dbg({ event: 'cmd_socket_fail', error: e.message }));
   app.on('will-quit', () => { try { srv.close(); fs.unlinkSync(CMD_SOCK); } catch {} });
 }
 
@@ -570,7 +577,7 @@ app.whenReady().then(() => {
   else if (launchAsk.photosReuse) showInPhotos(launchAsk.photosReuse[0], launchAsk.photosReuse[1]);
   else if (isPhotosOnly) createPhotosWindow(process.argv[3] || path.join(HOME, 'Pictures'), process.argv[4] || '');
   else createExplorerWindow();
-  startCmdServer();         // fluent-explorer --cmd ... (scripts, voice control, agents)
+  startCmdServer().catch(() => {}); // fluent-explorer --cmd ... (scripts, voice control, agents)
   detectPriorUncleanExit(); // did the LAST session die without a clean shutdown? (OOM-kill etc.)
   checkPriorOOM();          // also try the kernel log for the *reason* (best-effort; needs journal perms)
   startMemorySampler();     // log the per-process memory curve + heartbeat the liveness marker

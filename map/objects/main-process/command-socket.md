@@ -2,7 +2,7 @@
 type: object
 cluster: main-process
 universe: live
-status: verified 2026-12-24
+status: verified 2026-12-23
 entity: `app/main.js`
 description: fluent-explorer --cmd: scripts, voice control and agents drive the running window through a private socket.
 ---

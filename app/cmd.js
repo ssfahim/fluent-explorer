@@ -12,7 +12,7 @@
 // Plain Node, no Electron: works with no screen (ssh, cron).
 const net = require('net'), path = require('path'), os = require('os'), fs = require('fs');
 const { spawn } = require('child_process');
-const SOCK = path.join(process.env.XDG_RUNTIME_DIR || path.join(os.homedir(), '.cache'), 'fluent-explorer.sock');
+const SOCK = path.join(process.env.XDG_RUNTIME_DIR || path.join(os.homedir(), '.cache', 'fluent-explorer'), 'fluent-explorer.sock');
 
 function parse(argv) {
   const i = argv.indexOf('--cmd');
@@ -38,7 +38,9 @@ function send(req) {
 // Not running: start it (as the launcher would) and wait for its socket. `state` never starts it.
 function start() {
   const app = path.join(__dirname, '..'), bin = path.join(app, 'node_modules', 'electron', 'dist', 'electron');
-  spawn(bin, ['main.js'], { cwd: app, detached: true, stdio: 'ignore', argv0: path.join(app, 'Fluent Explorer') }).unref();
+  const p = spawn(bin, ['main.js'], { cwd: app, detached: true, stdio: 'ignore', argv0: path.join(app, 'Fluent Explorer') });
+  p.on('error', () => {}); // reported below as "did not start"
+  p.unref();
 }
 
 async function main() {
@@ -48,6 +50,9 @@ async function main() {
   let r;
   try { r = await send(req); }
   catch (e) {
+    // Only "nothing is listening" means start it. A timeout or a bad answer means it got the
+    // command: sending it again could paste twice or make a second folder.
+    if (!['ENOENT', 'ECONNREFUSED'].includes(e.code)) { console.log(JSON.stringify({ ok: 0, error: e.message })); return 1; }
     if (req.cmd === 'state') { console.log(JSON.stringify({ ok: 0, error: 'Fluent Explorer is not running' })); return 1; }
     start();
     for (let k = 0; k < 75 && !r; k++) { await new Promise(z => setTimeout(z, 200)); try { r = await send(req); } catch {} }

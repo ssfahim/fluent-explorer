@@ -62,7 +62,8 @@ cd "$HOME/.local/share/win-explorer"
 # name) go to the running window through app/cmd.js; anything else starts or wakes the window.
 n=0; s=""; for a in "$@"; do [ "$s" = 1 ] && { case "$a" in --*) s=2;; *) n=$((n+1)); [ "$n" = 1 ] && f="$a";; esac; }; [ "$a" = --select ] && s=1; done
 case " $* " in *" --cmd "*|*" --select-type "*) exec node app/cmd.js "$@";; esac
-if [ "$n" -gt 1 ] || { [ "$n" = 1 ] && [ ! -e "$f" ] && [ ! -e "$FX_CWD/$f" ]; }; then exec node app/cmd.js "$@"; fi
+case "$f" in /*) p="$f";; *) p="$FX_CWD/$f";; esac # the caller's folder, not this one
+if [ "$n" -gt 1 ] || { [ "$n" = 1 ] && [ ! -e "$p" ]; }; then exec node app/cmd.js "$@"; fi
 # Named "Fluent Explorer": the name screen readers, voice control and agents see (AT-SPI takes it
 # from the program name). The full path stays in front so `pgrep -f win-explorer` still finds it.
 exec -a "$PWD/Fluent Explorer" ./node_modules/electron/dist/electron main.js "$@"
