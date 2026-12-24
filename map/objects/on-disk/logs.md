@@ -17,8 +17,8 @@ An out-of-memory kill leaves no dump, so a liveness file and the kernel log are 
 
 ## Shape
 
-- `winex-debug.log` `app/main.js:698` (`dbg` `app/main.js:702`, one JSON line each; first line has the version)
-- `winex-performance.log` `app/main.js:699`, `winex-crash.log` `app/main.js:492`, `winex-session-live.json` `app/main.js:506`, memory sampler `app/main.js:551`
+- `winex-debug.log` `app/main.js:700` (`dbg` `app/main.js:704`, one JSON line each; first line has the version)
+- `winex-performance.log` `app/main.js:701`, `winex-crash.log` `app/main.js:494`, `winex-session-live.json` `app/main.js:508`, memory sampler `app/main.js:553`
 
 ## Connected to
 

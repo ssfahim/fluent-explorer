@@ -9,16 +9,16 @@ description: ~/.cache/winex-thumbs: thumbnails, video frames and display copies.
 
 # Thumbnail cache
 
-Every thumbnail and display copy, in `~/.cache/winex-thumbs` (`CACHE` `app/main.js:209`).
+Every thumbnail and display copy, in `~/.cache/winex-thumbs` (`CACHE` `app/main.js:211`).
 
 ## Why this shape
 
-Named by a hash of the picture's path, so the same picture is never made twice; kept under 600 MB by `pruneCache` `app/main.js:216` (oldest first).
+Named by a hash of the picture's path, so the same picture is never made twice; kept under 600 MB by `pruneCache` `app/main.js:218` (oldest first).
 
 ## Shape
 
-- `<hash>.jpg` thumbnails, `v_<hash>.jpg` video frames, `d_<hash>.jpg` display copies (`resolveDisplayPath` `app/main.js:886`)
-- `.cache_version` `app/main.js:715`: **if it is not `4`, every `.jpg` here is deleted on start** `app/main.js:717`
+- `<hash>.jpg` thumbnails, `v_<hash>.jpg` video frames, `d_<hash>.jpg` display copies (`resolveDisplayPath` `app/main.js:888`)
+- `.cache_version` `app/main.js:717`: **if it is not `4`, every `.jpg` here is deleted on start** `app/main.js:719`
 
 ## Connected to
 

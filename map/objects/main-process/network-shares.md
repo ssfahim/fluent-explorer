@@ -17,7 +17,7 @@ The kernel mount is much faster for big folders; gvfs works without root.
 
 ## Shape
 
-- `mountSmb` `app/main.js:1823`; `net:mount` `app/main.js:1854`; network scan `app/main.js:1893`
+- `mountSmb` `app/main.js:1825`; `net:mount` `app/main.js:1856`; network scan `app/main.js:1895`
 - Saved locations: `winex-networks.json` (see [settings-and-memory](../on-disk/settings-and-memory.md))
 
 ## Connected to

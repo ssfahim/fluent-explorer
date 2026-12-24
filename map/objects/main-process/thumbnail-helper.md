@@ -9,7 +9,7 @@ description: One long-lived Node process making thumbnails and display copies (w
 
 # Thumbnail helper
 
-The helper process that makes thumbnails and display copies, started by `helperCall` `app/main.js:189`.
+The helper process that makes thumbnails and display copies, started by `helperCall` `app/main.js:191`.
 
 ## Why this shape
 
@@ -17,8 +17,8 @@ Decoding pictures inside Electron crashed the app; a system Node process with `s
 
 ## Shape
 
-- Spawned at `app/main.js:152` with `workers/thumb-worker.js`; ops `thumb` `workers/thumb-worker.js:26`, `display` `workers/thumb-worker.js:35`
-- Callers: `generateThumbFile` `app/main.js:733`, `resolveDisplayPath` `app/main.js:886`
+- Spawned at `app/main.js:154` with `workers/thumb-worker.js`; ops `thumb` `workers/thumb-worker.js:26`, `display` `workers/thumb-worker.js:35`
+- Callers: `generateThumbFile` `app/main.js:735`, `resolveDisplayPath` `app/main.js:888`
 
 ## Connected to
 

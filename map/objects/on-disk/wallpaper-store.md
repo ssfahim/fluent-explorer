@@ -9,7 +9,7 @@ description: ~/.local/share/fluent-explorer/wallpapers: every wallpaper, history
 
 # Wallpaper store
 
-All wallpaper data, in `~/.local/share/fluent-explorer/wallpapers` (`WALL_DIR` `app/main.js:1118`).
+All wallpaper data, in `~/.local/share/fluent-explorer/wallpapers` (`WALL_DIR` `app/main.js:1120`).
 
 ## Why this shape
 
@@ -18,9 +18,9 @@ Every wallpaper set is kept as a file of its own (`wall-<ms>.jpg`, a new name ea
 ## Shape
 
 - `wall-<ms>.jpg` the wallpapers; `preview-<ms>.jpg` the one being edited (deleted on Set/Cancel)
-- `history.json` `app/main.js:1182`: `[{file, paths, pool, focus, t}]`, read and written one at a time by `wallHistory` `app/main.js:1184`
-- `saved.json` `app/main.js:1326`: `{paths}` newest first, up to 2000, by `wallSaved` `app/main.js:1328`; sorting by `wall:savedMove` `app/main.js:1360`
-- `editor-window.json` `app/main.js:1378`: the wallpaper window's bounds
+- `history.json` `app/main.js:1184`: `[{file, paths, pool, focus, t}]`, read and written one at a time by `wallHistory` `app/main.js:1186`
+- `saved.json` `app/main.js:1328`: `{paths}` newest first, up to 2000, by `wallSaved` `app/main.js:1330`; sorting by `wall:savedMove` `app/main.js:1362`
+- `editor-window.json` `app/main.js:1380`: the wallpaper window's bounds
 - All files 0600
 
 ## Connected to
@@ -31,7 +31,7 @@ Every wallpaper set is kept as a file of its own (`wall-<ms>.jpg`, a new name ea
 
 ## If you change this
 
-- **Hits:** Recent wallpapers, Older/Newer (`wall:step` `app/main.js:1244`, by the number in `wall-<ms>`), the saved list.
+- **Hits:** Recent wallpapers, Older/Newer (`wall:step` `app/main.js:1246`, by the number in `wall-<ms>`), the saved list.
 - **Does not hit:** the thumbnail cache.
 
 ## Surfaces

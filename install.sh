@@ -36,8 +36,11 @@ mkdir -p "$APP"
 for f in package.json main.js uninstall.sh LICENSE README.md AGENTS.md; do
   [ -f "$DIR/$f" ] && cp "$DIR/$f" "$APP/"
 done
+# Code folders are replaced whole (they hold no user data), so a file removed from the repo is
+# removed here too.
 for d in app windows workers assets; do
-  mkdir -p "$APP/$d" && cp -r "$DIR/$d/." "$APP/$d/"
+  rm -rf "$APP/$d.new" && cp -r "$DIR/$d" "$APP/$d.new" && find "$APP/$d.new" -name .DS_Store -delete
+  rm -rf "$APP/$d" && mv "$APP/$d.new" "$APP/$d"
 done
 # The code used to sit loose at the top. Those old copies are set aside, never deleted: main.js
 # stays at the top as the entry point the launchers and other tools start.

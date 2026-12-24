@@ -1,5 +1,5 @@
-// node --test wall-worker.test.js   (needs sharp: run where the app is installed, e.g.
-// NODE_PATH=~/.local/share/win-explorer/node_modules node --test wall-worker.test.js)
+// node --test tests/wall-worker.test.js   (needs sharp: run where the app is installed, e.g.
+// NODE_PATH=~/.local/share/win-explorer/node_modules node --test tests/wall-worker.test.js)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path');

@@ -18,7 +18,7 @@ The launchers run `electron main.js`, which names the app "Electron", so this is
 ## Shape
 
 - localStorage (the wallpaper window's thumbnail size), Session Storage, Crashpad dumps
-- The single-instance lock `app/main.js:445` lives here too
+- The single-instance lock `app/main.js:447` lives here too
 
 ## Connected to
 

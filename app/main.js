@@ -6,11 +6,13 @@ const { app, BrowserWindow, ipcMain, shell, dialog, protocol, net, nativeImage, 
 
 // The app's own folder (package.json, windows/, workers/, assets/); this file lives in app/.
 const ROOT = require('path').join(__dirname, '..');
-// SETTINGS FOLDER, PINNED. The launchers start `electron main.js`, which names the app "Electron",
-// so everything the windows keep (localStorage, the single-instance lock, crash dumps) has always
-// lived in ~/.config/Electron. Started another way (`npm start`, `electron .`) it would get a new,
-// empty folder and look as if its settings were gone. Pinned before anything reads it.
-app.setPath('userData', require('path').join(app.getPath('appData'), 'Electron'));
+// SETTINGS FOLDER, PINNED for the installed copy. Its launchers start `electron main.js`, which
+// names the app "Electron", so everything its windows keep (localStorage, the single-instance
+// lock, crash dumps) has always lived in ~/.config/Electron. Started another way (`electron .`) it
+// would get a new, empty folder and look as if its settings were gone. A copy run from a checkout
+// (`npm start`) keeps its own folder and lock, so it never hands off to the installed one.
+if (ROOT === require('path').join(require('os').homedir(), '.local/share/win-explorer'))
+  app.setPath('userData', require('path').join(app.getPath('appData'), 'Electron'));
 
 // Capture native crashes (renderer/GPU/utility) as local minidumps. NOTE: a Linux OOM-killer
 // SIGKILL of the whole process is uncatchable and produces no dump — that's why "force-quit, no

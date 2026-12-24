@@ -17,7 +17,7 @@ Keyed by the picture's content, so a rename or move keeps its source.
 
 ## Shape
 
-- `SRC_INDEX` `app/main.js:1616`; lookup and open `src:open` `app/main.js:1635`
+- `SRC_INDEX` `app/main.js:1618`; lookup and open `src:open` `app/main.js:1637`
 
 ## Connected to
 

@@ -19,7 +19,7 @@ A window of its own so a long saved list has room; closing it cancels the edit. 
 
 - Mode from `<html data-wall-editor="1">`; editor drawn by `showPreview` `windows/wallpaper-ui.js:170`, pictures by `strip` `windows/wallpaper-ui.js:301`
 - Full-page sorting `setPage` `windows/wallpaper-ui.js:225`; full size `lightbox` `windows/wallpaper-ui.js:498`; Recent / Older-Newer `recent` `windows/wallpaper-ui.js:576`
-- Window: `wallEditorWin` `app/main.js:1379` (bounds in [wallpaper-store](../on-disk/wallpaper-store.md))
+- Window: `wallEditorWin` `app/main.js:1381` (bounds in [wallpaper-store](../on-disk/wallpaper-store.md))
 
 ## Connected to
 

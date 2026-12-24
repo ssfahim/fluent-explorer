@@ -1,4 +1,4 @@
-// node --test wall-layout.test.js
+// node --test tests/wall-layout.test.js
 const test = require('node:test');
 const assert = require('node:assert');
 const { wallLayout } = require('../workers/wall-layout');

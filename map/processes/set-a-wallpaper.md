@@ -21,8 +21,8 @@ Preview first, desktop second: nothing on the desktop changes until Set. One com
 ## Steps
 
 1. Ask: `set` `windows/wallpaper-ui.js:105`, `ask` `windows/wallpaper-ui.js:92`.
-2. Edit: `wall:preview` `app/main.js:1495` opens the window; `wallPreview` `app/main.js:1419` composes with `workers/wall-worker.js` (`compose` `workers/wall-worker.js:65`, layout `wallLayout` `workers/wall-layout.js:13`).
-3. Set: `wall:previewSet` `app/main.js:1586` → `wallApply` `app/main.js:1170` (gsettings) → `history.json`.
+2. Edit: `wall:preview` `app/main.js:1497` opens the window; `wallPreview` `app/main.js:1421` composes with `workers/wall-worker.js` (`compose` `workers/wall-worker.js:65`, layout `wallLayout` `workers/wall-layout.js:13`).
+3. Set: `wall:previewSet` `app/main.js:1588` → `wallApply` `app/main.js:1172` (gsettings) → `history.json`.
 
 ## If you change this
 

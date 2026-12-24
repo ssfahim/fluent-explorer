@@ -21,7 +21,7 @@ Builds a folder's tiles once, then fills thumbnails into them as they scroll int
 - Tabs and panes `windows/explorer.html:248`; listing a folder `loadDirInto` `windows/explorer.html:472`
 - Address bar with the folder arrows `renderABar` `windows/explorer.html:522`
 - Thumbnails `windows/explorer.html:609`; drag and drop `windows/explorer.html:869`; right-click menu `windows/explorer.html:1007`; keys `windows/explorer.html:1062`
-- Created by `createExplorerWindow` `app/main.js:391`
+- Created by `createExplorerWindow` `app/main.js:393`
 
 ## Connected to
 

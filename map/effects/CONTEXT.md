@@ -1,6 +1,6 @@
 # Change-impact index
 
-"I am changing X": open these cards, nothing else. First order only; the card says what moves.
+"I am changing X": open these first. First order only; the card says what moves.
 
 | If you are changing | Open |
 |---|---|
@@ -10,7 +10,7 @@
 | the photo viewer or its quick edits | [photos-window](../objects/windows/photos-window.md), [thumbnail-cache](../objects/on-disk/thumbnail-cache.md) (display copies) |
 | thumbnails, their size, the cache | [make-a-thumbnail](../processes/make-a-thumbnail.md), [thumbnail-cache](../objects/on-disk/thumbnail-cache.md): a cache-version change deletes every thumbnail |
 | anything wallpaper | [set-a-wallpaper](../processes/set-a-wallpaper.md), [wallpaper-editor-state](../objects/main-process/wallpaper-editor-state.md), [wallpaper-store](../objects/on-disk/wallpaper-store.md) |
-| the saved list or its order | [wallpaper-store](../objects/on-disk/wallpaper-store.md), `workers/wall-layout.js` and its test |
+| the saved list or its order | [wallpaper-store](../objects/on-disk/wallpaper-store.md); the rules are `workers/wall-layout.js` (`wallSavedMerge`, `wallMove`), each with a test in `tests/wall-layout.test.js` |
 | settings, favourites, network locations | [settings-and-memory](../objects/on-disk/settings-and-memory.md), [network-shares](../objects/main-process/network-shares.md) |
 | install, uninstall, a release | [install-and-deploy](../processes/install-and-deploy.md) |
 
