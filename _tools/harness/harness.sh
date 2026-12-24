@@ -11,8 +11,11 @@
 # Needs: xvfb-run, node, python3 with `websocket-client`, and an installed Fluent for its
 # node_modules ($FX_INSTALL, default ~/.local/share/win-explorer). FX_SAVED=N pre-fills N made-up
 # pictures into "Saved for later". FX_A11Y=1 also starts an accessibility bus (AT-SPI) for it.
+# The copy lives in /tmp/fx-harness-<uid> (made 0700 in one step; refused if someone else's).
+# DevTools listens on 127.0.0.1 only, while a test runs: on a machine shared with other users,
+# they could connect to it then (ponytail: --remote-debugging-pipe or a network namespace if so).
 set -euo pipefail
-R="${FX_HARNESS:-/tmp/fx-harness}"
+R="${FX_HARNESS:-/tmp/fx-harness-$(id -u)}"
 case "$R" in /tmp/?*) ;; *) echo "FX_HARNESS must be a folder under /tmp" >&2; exit 64;; esac
 INSTALL="${FX_INSTALL:-$HOME/.local/share/win-explorer}"
 CDP="${FX_CDP:-9335}"
@@ -31,6 +34,8 @@ case "${1:-}" in
   start)
     shift
     stop
+    curl -s -m 2 "127.0.0.1:$CDP/json/version" >/dev/null 2>&1 && { echo "port $CDP is already in use: set FX_CDP" >&2; exit 1; }
+    (umask 077; mkdir -- "$R") || { echo "$R exists and is not ours to replace" >&2; exit 1; }
     mkdir -p "$R/app" "$R/home/Pictures/a" "$R/home/Pictures/b" "$R/home/Videos" "$R/home/Documents" "$R/bin"
     mkdir -p -m 700 "$R/run"
     # The code as it is in this checkout (tracked and new files), without macOS ._ files.
@@ -57,7 +62,7 @@ G
     (cd "$R/app" && setsid env -i PATH="$R/bin:$PATH" HOME="$R/home" XDG_RUNTIME_DIR="$R/run" LANG="${LANG:-C.UTF-8}" \
       nohup "${LAUNCH[@]}" > "$R/log.txt" 2>&1 < /dev/null &)
     for _ in $(seq 1 60); do
-      curl -s "127.0.0.1:$CDP/json" 2>/dev/null | grep -q '"type": "page"' && { sleep 3; echo "started: $R (DevTools 127.0.0.1:$CDP)"; exit 0; }
+      curl -s -m 2 "127.0.0.1:$CDP/json" 2>/dev/null | grep -q '"type": "page"' && { sleep 3; echo "started: $R (DevTools 127.0.0.1:$CDP)"; exit 0; }
       sleep 0.5
     done
     echo "no window after 30 s; log:" >&2; tail -20 "$R/log.txt" >&2; exit 1 ;;
