@@ -300,7 +300,7 @@
   const SIZE_KEY = 'wallThumbSize';
   function strip(q, r) {
     const pics = r.pics || [], max = r.max || 10;
-    const order = pics.filter(p => p.on).map(p => p.path), all = pics.map(p => p.path);
+    const order = pics.filter(p => p.on).map(p => p.path);
     // The saved list in its order, the pictures on the wallpaper included (tagged): taking one
     // off leaves it in its place. Older answers without `saved`: the set-aside ones.
     const seq = (r.saved || pics.filter(p => !p.on).map(p => p.path)).slice();
@@ -434,7 +434,7 @@
         seq.splice(seq.indexOf(path), 1); seq.splice(to ? seq.indexOf(to) : seq.length, 0, path);
         api.wallSavedMove(path, to).then(x => { if (!x || !x.ok) note('Not moved: ' + ((x && x.error) || 'unknown error')); });
       }, true);
-      if (!isOn) xBtn(th, 'Remove it from saved for later', () => recompose(() => api.wallArrange(order, moved, all.filter(o => o !== path))));
+      if (!isOn) xBtn(th, 'Remove it from saved for later', () => recompose(() => api.wallArrange(order, moved, seq.filter(o => o !== path))));
       saved.appendChild(th);
     }
     if (!seq.length) saved.appendChild(el('p', 'wall-sub', 'Nothing saved yet. Drag a picture down here to keep it for later.'));
