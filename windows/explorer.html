@@ -142,13 +142,13 @@ const KIND_EXT={jpg:'JPEG image',jpeg:'JPEG image',png:'PNG image',gif:'GIF imag
   rtf:'document',xls:'spreadsheet',xlsx:'spreadsheet',ods:'spreadsheet',csv:'CSV file',ppt:'presentation',pptx:'presentation',odp:'presentation',epub:'e-book',zip:'ZIP archive'};
 function kindOf(e){if(e.isDirectory)return 'folder';const x=(e.ext||'').toLowerCase();return KIND_EXT[x]||(e.isImage?'image':e.isVideo?'video':x?x.toUpperCase()+' file':'file')}
 const plainName=s=>String(s||'').replace(/✕/g,'').replace(/^[^\p{L}\p{N}]+/u,'').trim();
-const itemId=(pi,name)=>'item-'+pi+'-'+encodeURIComponent(name).replace(/[!'()*~.]/g,c=>'%'+c.charCodeAt(0).toString(16));
+const itemId=(pi,p)=>'item-'+pi+'-'+encodeURIComponent(p).replace(/[!'()*~.]/g,c=>'%'+c.charCodeAt(0).toString(16));
 const DOC_RE=/\.(pdf|txt|md|doc|docx|odt|rtf|xls|xlsx|ods|csv|ppt|pptx|odp|epub)$/i;
 const isDoc=e=>!e.isDirectory&&DOC_RE.test(e.name);
 // SELECT COMMANDS: no key has to be held (agents and voice can't hold one while clicking).
 function selectBy(what){const t=ct();if(!t)return;const F=t.filtered;
-  if(what==='all')t.sel=new Set(F.map(e=>e.name));
-  else if(what==='none')t.sel=new Set();
+  if(what==='all')t.sel=new Set(F.filter(e=>(t.typeFilter||'all')==='all'||!e.isDirectory).map(e=>e.name));
+  else if(what==='none'){t.sel=new Set();t.cursor=null;t.anchor=null}
   else if(what==='invert')t.sel=new Set(F.filter(e=>!t.sel.has(e.name)).map(e=>e.name));
   else{const ok=what==='pictures'?(e=>e.isImage):what==='videos'?(e=>e.isVideo):(e=>isDoc(e));t.sel=new Set(F.filter(ok).map(e=>e.name))}
   syncSelectionCSS(focusedPane());}
@@ -432,9 +432,9 @@ function sortEnt(t){t=t||ct();const sb=t.sortBy,asc=t.sortAsc;t.entries.sort((a,
 function filterEnt(pane){
   pane=pane||focusedPane();const t=tabOfPane(pane);if(!t)return;
   const q=(t.search||'').toLowerCase();
-  // The type filter (All / Pictures / Videos / Documents, next to search): only that kind shows,
-  // so Ctrl+A picks exactly those.
-  const tf=t.typeFilter||'all',keep=tf==='all'?()=>true:e=>tf==='pictures'?e.isImage:tf==='videos'?e.isVideo:isDoc(e);
+  // The type filter (All / Pictures / Videos / Documents, next to search): only that kind of file
+  // shows (folders stay, to go into); Ctrl+A / Select all then picks the files, not the folders.
+  const tf=t.typeFilter||'all',keep=tf==='all'?()=>true:e=>e.isDirectory||(tf==='pictures'?e.isImage:tf==='videos'?e.isVideo:isDoc(e));
   if(!q){ t.filtered=t.entries.filter(keep); buildContent(pane); return; }
   // Instant: current-folder matches. Then append the streamed subfolder results (deduped by path).
   const local=t.entries.filter(e=>e.name.toLowerCase().includes(q)&&keep(e));
@@ -567,7 +567,7 @@ async function refreshAllPanes(){
 if(window.api&&window.api.onRefresh) window.api.onRefresh(refreshAllPanes);
 
 // Each › after a folder opens a menu of the folders inside it, like Windows' address bar.
-function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);const sep=d=>`<span class="psep" data-dir="${escAttr(d)}" title="Folders in ${escAttr(d.split('/').pop()||'/')}">›</span>`;let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){ph+=sep(acc||'/');acc+='/'+parts[i];ph+=`<span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}ph+=sep(acc||'/');document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" aria-label="Back" title="Back (Alt+Left)" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" aria-label="Forward" title="Forward (Alt+Right)" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" aria-label="Up" title="Up (Alt+Up)" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" role="group" aria-label="Current folder: ${escAttr(t.path)}" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)">🔍</span><input id="searchBox" aria-label="Search" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div><select id="typeFilter" aria-label="Show" title="Show only pictures, videos or documents (Ctrl+A then selects just those)" onchange="ct().typeFilter=this.value;ct().sel=new Set();filterEnt(focusedPane())">${[['all','All'],['pictures','Pictures'],['videos','Videos'],['documents','Documents']].map(([v,l])=>`<option value="${v}"${(t.typeFilter||'all')===v?' selected':''}>${l}</option>`).join('')}</select>`}
+function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);const sep=d=>`<span class="psep" data-dir="${escAttr(d)}" title="Folders in ${escAttr(d.split('/').pop()||'/')}">›</span>`;let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){ph+=sep(acc||'/');acc+='/'+parts[i];ph+=`<span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}ph+=sep(acc||'/');document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" aria-label="Back" title="Back (Alt+Left)" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" aria-label="Forward" title="Forward (Alt+Right)" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" aria-label="Up" title="Up (Alt+Up)" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" role="group" aria-label="Current folder: ${escAttr(t.path)}" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)">🔍</span><input id="searchBox" aria-label="Search" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div><select id="typeFilter" aria-label="Show" title="Show only pictures, videos or documents (Ctrl+A then selects just those)" onchange="const t=ct();t.typeFilter=this.value;t.sel=new Set();t.cursor=null;t.anchor=null;filterEnt(focusedPane())">${[['all','All'],['pictures','Pictures'],['videos','Videos'],['documents','Documents']].map(([v,l])=>`<option value="${v}"${(t.typeFilter||'all')===v?' selected':''}>${l}</option>`).join('')}</select>`}
 // Enter = search subfolders now (skip the debounce); Escape = clear the search and return to the folder.
 function searchKey(e){
   e.stopPropagation();
@@ -619,7 +619,7 @@ function buildContent(pane){
     const pi=panes.indexOf(pane);
     for(const e of items){
       const sel=t.sel.has(e.name)?'sel':'';
-      const aria=`role="option" id="${itemId(pi,e.name)}" aria-label="${escAttr(e.name+', '+kindOf(e))}" aria-selected="${!!sel}"`, ck='<span class="ck" aria-hidden="true"></span>';
+      const aria=`role="option" id="${itemId(pi,e.path)}" aria-label="${escAttr(e.name+', '+kindOf(e))}" aria-selected="${!!sel}"`, ck='<span class="ck" aria-hidden="true"></span>';
       // data-path / data-isdir drive the mouse-emulated internal drag and the delegated
       // click / dblclick / contextmenu / drop listeners in wirePane (no paths in inline handlers).
       // In search results, show the containing subfolder on hover (and in the Modified column).
@@ -632,12 +632,12 @@ function buildContent(pane){
       const imgTag=hasThumb?`<img data-fpath="${escAttr(e.path)}" decoding="async" src="${escAttr(cachedUrl||'')}">`:`<span class="fi">${ico(e)}</span>`;
 
       if(isGrid){
-        html+=`<div class="gi ${sel}" ${data} ${aria}>${ck}<div class="th">${imgTag}${e.isVideo?'<span class="vbadge">▶</span>':''}</div><div class="fn">${escAttr(e.name)}</div></div>`;
+        html+=`<div class="gi ${sel}" ${data} ${aria}>${ck}<div class="th" aria-hidden="true">${imgTag}${e.isVideo?'<span class="vbadge">▶</span>':''}</div><div class="fn" aria-hidden="true">${escAttr(e.name)}</div></div>`;
       } else if(isTile){
-        html+=`<div class="ti ${sel}" ${data} ${aria}>${ck}<div class="th">${imgTag}</div><div class="tinfo"><div class="tname">${escAttr(e.name)}</div><div class="tmeta">${e.isDirectory?'Folder':fmt(e.size)}</div><div class="tdate">${escAttr(e.modified)}</div></div></div>`;
+        html+=`<div class="ti ${sel}" ${data} ${aria}>${ck}<div class="th" aria-hidden="true">${imgTag}</div><div class="tinfo" aria-hidden="true"><div class="tname">${escAttr(e.name)}</div><div class="tmeta">${e.isDirectory?'Folder':fmt(e.size)}</div><div class="tdate">${escAttr(e.modified)}</div></div></div>`;
       } else {
         const tp=e.isDirectory?'Folder':e.isVideo?'Video':e.ext?(e.ext.toUpperCase()+' File'):'File';
-        html+=`<div class="li ${sel}" ${data} ${aria}><div class="ln">${ck}${imgTag}<span>${escAttr(e.name)}</span></div><span class="lm">${e.isDirectory?'':fmt(e.size)}</span><span class="lm">${escAttr(tp)}</span><span class="lm">${escAttr(isResult?('📁 '+e.searchLoc):e.modified)}</span></div>`;
+        html+=`<div class="li ${sel}" ${data} ${aria}><div class="ln" aria-hidden="true">${ck}${imgTag}<span>${escAttr(e.name)}</span></div><span class="lm" aria-hidden="true">${e.isDirectory?'':fmt(e.size)}</span><span class="lm" aria-hidden="true">${escAttr(tp)}</span><span class="lm" aria-hidden="true">${escAttr(isResult?('📁 '+e.searchLoc):e.modified)}</span></div>`;
       }
     }
     if(isGrid)html+='</div>';
@@ -729,7 +729,8 @@ function sel(ev,name){
   const pane=focusedPane(),t=tabOfPane(pane);if(!t)return;
   const idx=t.filtered.findIndex(e=>e.name===name);
   if(window.Wall&&Wall.picking()&&t.filtered[idx]&&t.filtered[idx].isImage){Wall.pick(t.filtered[idx].path);return} // the second wallpaper picture
-  const toggle=ev.ctrlKey||selMode||!!(ev.target&&ev.target.closest&&ev.target.closest('.ck'));
+  const toggle=!ev.shiftKey&&(ev.ctrlKey||selMode||!!(ev.target&&ev.target.closest&&ev.target.closest('.ck')));
+  t.kbd=false; // a click: no keyboard cursor outline
   if(toggle){t.sel.has(name)?t.sel.delete(name):t.sel.add(name); t.cursor=idx; t.anchor=idx;}
   else if(ev.shiftKey){const names=t.filtered.map(e=>e.name),last=[...t.sel].pop();if(last){const a=names.indexOf(last),b=names.indexOf(name),[lo,hi]=a<b?[a,b]:[b,a];for(let i=lo;i<=hi;i++)t.sel.add(names[i])}else t.sel.add(name); t.cursor=idx;}
   else { t.sel=new Set([name]); t.cursor=idx; t.anchor=idx; }
@@ -744,16 +745,16 @@ function gridCols(pane){
   return Math.max(1,c);
 }
 // The keyboard cursor, outlined; the listbox points at it (aria-activedescendant).
-function markCursor(pane){pane=pane||focusedPane();const t=tabOfPane(pane);if(!t)return;const name=t.filtered[t.cursor]?.name;
+function markCursor(pane){pane=pane||focusedPane();const t=tabOfPane(pane);if(!t)return;const e=t.filtered[t.cursor];
   pane.el.querySelectorAll('.cur').forEach(x=>x.classList.remove('cur'));
-  if(name==null){pane.el.removeAttribute('aria-activedescendant');return}
-  const id=itemId(panes.indexOf(pane),name),el=document.getElementById(id);
-  if(el){el.classList.add('cur');pane.el.setAttribute('aria-activedescendant',id)}}
+  if(!e){pane.el.removeAttribute('aria-activedescendant');return}
+  const id=itemId(panes.indexOf(pane),e.path),el=document.getElementById(id);
+  if(el){if(t.kbd)el.classList.add('cur');pane.el.setAttribute('aria-activedescendant',id)}} // the outline only after keyboard moves
 function toggleAtCursor(){const pane=focusedPane(),t=tabOfPane(pane);if(!t||!t.filtered.length)return;
   const i=(t.cursor!=null&&t.cursor<t.filtered.length)?t.cursor:0,n=t.filtered[i].name;t.cursor=i;
   t.sel.has(n)?t.sel.delete(n):t.sel.add(n);syncSelectionCSS(pane)}
 function moveCursor(dir,extend,keep){
-  const pane=focusedPane(),t=tabOfPane(pane); if(!t||!t.filtered.length)return;
+  const pane=focusedPane(),t=tabOfPane(pane); if(!t||!t.filtered.length)return; t.kbd=true;
   let cur=(t.cursor!=null&&t.cursor<t.filtered.length)?t.cursor:t.filtered.findIndex(e=>t.sel.has(e.name));
   if(cur<0)cur=0;
   const cols=(t.vm==='list')?1:gridCols(pane);
@@ -775,7 +776,7 @@ function syncSelectionCSS(pane){
   pane=pane||focusedPane();const t=tabOfPane(pane);if(!t)return;
   pane.el.querySelectorAll('.gi,.li,.ti').forEach(el=>{
     const name=el.getAttribute('data-name');
-    const on=!!(name&&t.sel.has(name));el.classList.toggle('sel',on);el.setAttribute('aria-selected',on);
+    const on=!!(name&&t.sel.has(name));if(el.classList.contains('sel')!==on){el.classList.toggle('sel',on);el.setAttribute('aria-selected',on)} // changed ones only: big folders
   });
   markCursor(pane);
   if(pane===focusedPane())updStat();
@@ -1007,7 +1008,7 @@ function wirePane(pane){
   // Tile click / double-click / right-click, delegated: the entry is looked up by its data-path.
   const entryOf=e=>{const tile=e.target.closest('.gi,.li,.ti'),t=tabOfPane(pane);return tile&&t?t.filtered.find(x=>x.path===tile.dataset.path):null};
   el.addEventListener('click',e=>{const it=entryOf(e);if(it){e.stopPropagation();sel(e,it.name)}});
-  el.addEventListener('dblclick',e=>{const it=entryOf(e);if(it)openItem(it.path,it.isDirectory,it.isImage)});
+  el.addEventListener('dblclick',e=>{if(e.target.closest('.ck'))return;const it=entryOf(e);if(it)openItem(it.path,it.isDirectory,it.isImage)}); // two quick clicks on a check box only pick
   el.addEventListener('contextmenu',e=>{const it=entryOf(e);if(it)showCtx(e,it.path,it.isDirectory,it.isImage,it.isVideo||false);else showBgCtx(e)});
   el.addEventListener('mousedown',e=>{
     if(e.button!==0)return;
@@ -1194,6 +1195,9 @@ document.addEventListener('keydown',e=>{
     if(e.key==='End'){e.preventDefault();e.shiftKey?selBelow():moveCursor('end',false);return;}
     if(e.key==='Enter'){e.preventDefault();openCursor();return;}
   }
+  // Space (not while typing a name): pick or unpick the item at the keyboard cursor, as in Windows.
+  // Ctrl+Space does the same, but input-method switchers often take it first.
+  if(e.key===' '&&!e.ctrlKey&&!e.altKey&&!taBuf){e.preventDefault();toggleAtCursor();return;}
   // Type-ahead: typing letters jumps to the first matching file
   if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&e.key&&e.key.length===1){ typeAhead(e.key); }
 });
