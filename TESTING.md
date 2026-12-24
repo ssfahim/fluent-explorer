@@ -30,6 +30,12 @@
 
 Before any manual round: `node check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.26.0 — Wallpaper pictures kept in the saved list
+
+- [ ] Open a wallpaper: its pictures also show in Saved for later, tagged "On wallpaper · N" (blue), with no ×; the header says how many of them are on the wallpaper. New ones go to the front; ones already saved keep their place.
+- [ ] Sort a saved picture between tagged ones; then × a picture in the numbered row: it stays at the same place in the saved list, untagged, with ×.
+- [ ] Drag a tagged picture up into the row: it moves to that place on the wallpaper (left or right). Click a tagged one: a note, nothing changes.
+
 ## v1.25.0 — Full-page sorting
 
 - [ ] Wallpaper window → Full-page sorting: the whole window scrolls (wheel, scrollbar), the saved pictures show at full height, the buttons stay at the bottom; the button reads Done sorting.
