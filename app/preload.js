@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('api', {
   smartCopy: (s, d) => ipcRenderer.invoke('fs:smartCopy', s, d),
   copyFile: (s, d) => ipcRenderer.invoke('fs:copyFile', s, d),
   mkdir: p => ipcRenderer.invoke('fs:mkdir', p),
+  newFolder: dir => ipcRenderer.invoke('fs:newFolder', dir),
   stat: p => ipcRenderer.invoke('fs:stat', p),
   permanentDelete: paths => ipcRenderer.invoke('fs:permanentDelete', paths),
   openTerminal: p => ipcRenderer.invoke('fs:openTerminal', p),
@@ -86,6 +87,8 @@ contextBridge.exposeInMainWorld('api', {
   // Another app asked to show a file (`--select`): jump there and highlight it.
   onReveal: cb => ipcRenderer.on('fx:reveal', (_, p) => cb(p)),
   pendingReveal: () => ipcRenderer.invoke('fx:pendingReveal'),
+  pendingOpen: () => ipcRenderer.invoke('fx:pendingOpen'),
+  onOpen: cb => ipcRenderer.on('fx:open', (_, p) => cb(p)),
   // Photos: switch the open viewer to another picture (`--photos-reuse`).
   onPhotosShow: cb => ipcRenderer.on('photos:show', (_, m) => cb(m)),
   wallInspect: p => ipcRenderer.invoke('wall:inspect', p),

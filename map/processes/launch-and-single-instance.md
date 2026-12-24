@@ -12,7 +12,7 @@ Start the app, or pass a request to the one already running.
 
 ## Input → Movement → Output
 
-A launcher runs `electron main.js` (top-level file), which loads `app/main.js`. The first copy takes the single-instance lock; later ones pass their arguments to it and quit.
+A launcher runs `electron main.js` (top-level file), which loads `app/main.js`. A folder or file on the command line (`fluent-explorer ~/Pictures`, a `file://` URI from a menu entry, `--open <path>`) and `--fresh` are read by `app/args.js::launchRequest`. The first copy takes the single-instance lock; later ones pass their arguments to it and quit.
 
 ## Why this shape
 
@@ -22,8 +22,8 @@ One app, many entry points (menu, `fluent-explorer --select <file>`, `--photos-r
 
 1. `main.js` → `require('./app/main.js')`.
 2. `userData` pinned to `~/.config/Electron` (top of `app/main.js`).
-3. Arguments read into `app/main.js::launchAsk`; lock `app/main.js::gotSingleInstanceLock`; others handled in `app/main.js::second-instance`.
-4. On ready: `localthumb://` protocol `app/main.js::localthumb`, then the window for the request (`app/main.js::revealInExplorer`, `app/main.js::showInPhotos`, or `app/main.js::createExplorerWindow`).
+3. Arguments read into `app/main.js::launchAsk` (with `open`; `--fresh` sets `app/main.js::sessionFrozen`: the last session is neither restored nor overwritten); lock `app/main.js::gotSingleInstanceLock`; others handled in `app/main.js::second-instance`.
+4. On ready: `localthumb://` protocol `app/main.js::localthumb`, then the window for the request (`app/main.js::revealInExplorer`, `app/main.js::openInExplorer` (a folder: `fx:pendingOpen` at startup, `fx:open` = a new tab when running), `app/main.js::showInPhotos`, or `app/main.js::createExplorerWindow`).
 
 ## If you change this
 
