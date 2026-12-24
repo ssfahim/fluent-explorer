@@ -4,6 +4,10 @@
     python3 _tools/harness/drive.py PAGE 'return document.title'     # code as an argument
     python3 _tools/harness/drive.py PAGE file.js                      # or a file
     python3 _tools/harness/drive.py --shot PAGE out.png               # screenshot
+    python3 _tools/harness/drive.py --click PAGE 'css selector'       # a real mouse click on it
+    python3 _tools/harness/drive.py --click PAGE 'css selector' right # a right-click (context menu)
+    python3 _tools/harness/drive.py --key PAGE F2 [ctrl,shift]        # a real key press
+    python3 _tools/harness/drive.py --type PAGE 'some text'           # typed into the focused field
 
 PAGE is part of the page's URL: explorer, photos, wallpaper. The code runs inside an async
 function (use await; `return` the result). Exit 1 if the page is missing or the code throws.
@@ -32,7 +36,34 @@ def call(t, method, params):
         if m.get('id') == 1:
             return m
 
+KEYS = {'Enter': 13, 'Escape': 27, 'Tab': 9, 'Backspace': 8, 'Delete': 46, 'F1': 112, 'F2': 113,
+        'ArrowUp': 38, 'ArrowDown': 40, 'ArrowLeft': 37, 'ArrowRight': 39, 'Home': 36, 'End': 35, ' ': 32}
+
+def key(t, name, mods):
+    bits = {'alt': 1, 'ctrl': 2, 'meta': 4, 'shift': 8}
+    m = sum(bits[x] for x in mods if x in bits)
+    code = KEYS.get(name, ord(name.upper()) if len(name) == 1 else 0)
+    text = name if len(name) == 1 and not (m & 2) else ''
+    for typ in ('rawKeyDown', 'keyUp'):
+        call(t, 'Input.dispatchKeyEvent', {'type': typ, 'key': name, 'windowsVirtualKeyCode': code, 'modifiers': m, 'text': text if typ == 'rawKeyDown' else ''})
+    if text:
+        call(t, 'Input.insertText', {'text': text})
+
+def click(t, selector, button='left'):
+    m = call(t, 'Runtime.evaluate', {'expression': f'(()=>{{const e=document.querySelector({json.dumps(selector)});if(!e)return null;e.scrollIntoView({{block:"center"}});const b=e.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2]}})()', 'returnByValue': True})
+    xy = m.get('result', {}).get('result', {}).get('value')
+    if not xy:
+        sys.exit(f'nothing matches {selector}')
+    for typ in ('mouseMoved', 'mousePressed', 'mouseReleased'):
+        call(t, 'Input.dispatchMouseEvent', {'type': typ, 'x': xy[0], 'y': xy[1], 'button': button, 'clickCount': 1})
+
 def main(argv):
+    if argv[:1] == ['--click']:
+        click(page(argv[1]), argv[2], argv[3] if len(argv) > 3 else 'left'); print('clicked'); return 0
+    if argv[:1] == ['--key']:
+        key(page(argv[1]), argv[2], argv[3].split(',') if len(argv) > 3 else []); print('pressed'); return 0
+    if argv[:1] == ['--type']:
+        call(page(argv[1]), 'Input.insertText', {'text': argv[2]}); print('typed'); return 0
     if argv[:1] == ['--shot']:
         m = call(page(argv[1]), 'Page.captureScreenshot', {'format': 'png'})
         open(argv[2], 'wb').write(base64.b64decode(m['result']['data']))

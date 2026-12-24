@@ -8,6 +8,13 @@
 
 Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.28.0 — New folder and Rename work; open a folder from the command line
+
+- [ ] 📁 New, Ctrl+Shift+N, right-click on empty space → New folder: "New folder" appears (then "New folder (2)"…), selected, its name editable in place; Enter keeps the typed name, Esc keeps "New folder".
+- [ ] Rename: ✏️, F2 and right-click → Rename edit the name in place. A name with `/` or `..` is refused in an in-app dialog and nothing moves.
+- [ ] `fluent-explorer ~/Pictures --fresh` opens only Pictures (and leaves the saved session as it was). With Fluent running, `fluent-explorer ~/Documents` opens Documents in a new tab. A file path shows that file highlighted.
+- Automated: `_tools/harness/` steps 1-9 in the PR (real clicks and keys).
+
 ## v1.27.1 — Network shares mounted in a private folder
 
 - [ ] Open a saved SMB location: it mounts under `$XDG_RUNTIME_DIR/winex-mounts/` (folder 0700), not `/tmp`; the saved location remembers the new path. A share still mounted at an old `/tmp/winex-*` path is reused, not mounted twice.

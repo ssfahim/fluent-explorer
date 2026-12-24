@@ -6,6 +6,7 @@ One job: the three windows' pages. They call the main process only through `api.
 ## Inputs
 - Working (this run): the page you are changing: `explorer.html`, `photos.html`, `wallpaper.html`
 - Reference (every run): `wallpaper-ui.js` when the change touches wallpapers (it is loaded by all three pages)
+- Reference (every run): `dialog.js` for any question or notice: `fxDialog`, never `prompt()` (Electron has none) or `alert()`/`confirm()` (separate windows agents can't see)
 - Reference (every run): `../map/objects/windows/_index.md`
 
 Do NOT load: `../app/main.js` in full; grep for the `ipcMain.handle` of the call you need.

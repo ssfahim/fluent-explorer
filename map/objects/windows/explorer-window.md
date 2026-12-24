@@ -19,6 +19,8 @@ Builds a folder's tiles once, then fills thumbnails into them as they scroll int
 
 - Start: `init()` `windows/explorer.html::init`
 - Tabs and panes `windows/explorer.html::TABS + PANES`; listing a folder `windows/explorer.html::loadDirInto`
+- New folder `windows/explorer.html::newFolder` (via `app/main.js::fs:newFolder`, first free "New folder (n)" on disk) then in-place rename `windows/explorer.html::startRename`; names are checked by `app/main.js::badName` (no `/`, `..`)
+- Dialogs: `windows/dialog.js::fxDialog` (in the page, role=dialog; Electron has no `prompt()`); empty-space menu `windows/explorer.html::showBgCtx`
 - Address bar with the folder arrows `windows/explorer.html::renderABar`
 - Thumbnails `windows/explorer.html::THUMBNAIL PIPELINE`; drag and drop `windows/explorer.html::DRAG & DROP`; right-click menu `windows/explorer.html::CONTEXT MENU`; keys `windows/explorer.html::═══ KEYBOARD`
 - Created by `app/main.js::createExplorerWindow`

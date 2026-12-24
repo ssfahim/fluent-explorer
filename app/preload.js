@@ -40,11 +40,12 @@ contextBridge.exposeInMainWorld('api', {
   openFile: p => ipcRenderer.invoke('fs:openFile', p),
   trash: p => ipcRenderer.invoke('fs:trash', p),
   rename: (o, n) => ipcRenderer.invoke('fs:rename', o, n),
-  smartRename: (o, n) => ipcRenderer.invoke('fs:smartRename', o, n),
+  smartRename: (o, n, replace) => ipcRenderer.invoke('fs:smartRename', o, n, !!replace),
   copy: (s, d) => ipcRenderer.invoke('fs:copy', s, d),
   smartCopy: (s, d) => ipcRenderer.invoke('fs:smartCopy', s, d),
   copyFile: (s, d) => ipcRenderer.invoke('fs:copyFile', s, d),
   mkdir: p => ipcRenderer.invoke('fs:mkdir', p),
+  newFolder: dir => ipcRenderer.invoke('fs:newFolder', dir),
   stat: p => ipcRenderer.invoke('fs:stat', p),
   permanentDelete: paths => ipcRenderer.invoke('fs:permanentDelete', paths),
   openTerminal: p => ipcRenderer.invoke('fs:openTerminal', p),
@@ -86,6 +87,9 @@ contextBridge.exposeInMainWorld('api', {
   // Another app asked to show a file (`--select`): jump there and highlight it.
   onReveal: cb => ipcRenderer.on('fx:reveal', (_, p) => cb(p)),
   pendingReveal: () => ipcRenderer.invoke('fx:pendingReveal'),
+  pendingOpen: () => ipcRenderer.invoke('fx:pendingOpen'),
+  ready: () => ipcRenderer.invoke('fx:ready'),
+  onOpen: cb => ipcRenderer.on('fx:open', (_, p) => cb(p)),
   // Photos: switch the open viewer to another picture (`--photos-reuse`).
   onPhotosShow: cb => ipcRenderer.on('photos:show', (_, m) => cb(m)),
   wallInspect: p => ipcRenderer.invoke('wall:inspect', p),

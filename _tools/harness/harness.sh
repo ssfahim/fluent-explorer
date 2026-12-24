@@ -6,6 +6,7 @@
 #   bash _tools/harness/harness.sh start [app args...]   # e.g. start --fresh /path  (waits for a window)
 #   python3 _tools/harness/drive.py explorer 'return document.title'
 #   bash _tools/harness/harness.sh shot wallpaper out.png
+#   bash _tools/harness/harness.sh run /some/folder      # a second launch into the running copy
 #   bash _tools/harness/harness.sh stop                  # kills it (by PID) and deletes the copy
 #
 # Needs: xvfb-run, node, python3 with `websocket-client`, and an installed Fluent for its
@@ -23,6 +24,8 @@ SRC="$(cd "$(dirname "$0")/../.." && pwd)"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 pids() { grep -lzx "HOME=$R/home" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3 || true; }
+# A variable of the running copy's app (DISPLAY, XAUTHORITY: set by xvfb-run for it).
+envof() { for p in $(pids); do d=$(tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | sed -n "s/^$1=//p"); [ -n "$d" ] && { echo "$d"; return; }; done; }
 stop() {
   for p in $(pids); do kill "$p" 2>/dev/null || true; done
   sleep 1
@@ -68,6 +71,10 @@ G
     done
     echo "no window after 30 s; log:" >&2; tail -20 "$R/log.txt" >&2; exit 1 ;;
   stop) stop; echo stopped ;;
+  run) shift; [ ! -L "$R" ] && [ -O "$R" ] && [ -d "$R/app" ] && [ -n "$(pids)" ] || { echo "not started, or not ours" >&2; exit 1; }
+    (cd "$R/app" && env -i PATH="$R/bin:$PATH" HOME="$R/home" XDG_RUNTIME_DIR="$R/run" DISPLAY="$(envof DISPLAY)" XAUTHORITY="$(envof XAUTHORITY)" \
+      timeout 20 "$INSTALL/node_modules/electron/dist/electron" main.js --no-sandbox "$@") >> "$R/log.txt" 2>&1 < /dev/null
+    echo "ran: $*" ;;
   shot) python3 "$HERE/drive.py" --shot "${2:?page}" "${3:?out.png}" ;;
   log) tail -"${2:-40}" "$R/log.txt" ;;
   *) sed -n '2,15p' "$0"; exit 64 ;;

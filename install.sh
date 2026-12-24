@@ -56,6 +56,7 @@ echo "  ✓ Dependencies installed"
 echo "[5/5] Creating launchers..."
 cat > "$APP/launch-explorer.sh" << 'EOF'
 #!/bin/bash
+export FX_CWD="$PWD" # relative paths (`fluent-explorer .`) mean the caller's folder, not this one
 cd "$HOME/.local/share/win-explorer"
 ./node_modules/.bin/electron main.js "$@"
 EOF

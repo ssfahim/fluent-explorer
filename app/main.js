@@ -245,6 +245,17 @@ const pendingPhotosDataByWin = new Map(); // winId -> { sortedPaths:[], startIma
 // the renderer collects it once its own startup (session restore) is done.
 let pendingReveal = null;
 ipcMain.handle('fx:pendingReveal', () => { const p = pendingReveal; pendingReveal = null; return p; });
+// A folder named at launch (`fluent-explorer ~/Pictures`), the same way: collected once.
+// Requests that arrive before the page is ready wait here (a message sent while it loads is lost).
+let pendingOpen = [], explorerReady = false;
+ipcMain.handle('fx:pendingOpen', () => { const p = pendingOpen; pendingOpen = []; return p; });
+ipcMain.handle('fx:ready', ev => {
+  if (!explorerWin || ev.sender !== explorerWin.webContents) return 0;
+  explorerReady = true; // anything that came in while it finished starting, now
+  for (const d of pendingOpen.splice(0)) ev.sender.send('fx:open', d);
+  if (pendingReveal) { ev.sender.send('fx:reveal', pendingReveal); pendingReveal = null; }
+  return 1;
+});
 
 const argAfter = (argv, flag, n = 1) => {
   const i = argv.indexOf(flag);
@@ -262,10 +273,22 @@ function revealInExplorer(file) {
   if (!file || !path.isAbsolute(file)) return;
   if (explorerWin && !explorerWin.isDestroyed()) {
     surface(explorerWin);
-    explorerWin.webContents.send('fx:reveal', file);
+    if (explorerReady) explorerWin.webContents.send('fx:reveal', file); else pendingReveal = file;
     return;
   }
   pendingReveal = file;
+  createExplorerWindow();
+}
+
+// OPEN THIS FOLDER: in a new tab of the running Explorer, or in the window that opens now.
+function openInExplorer(dir) {
+  if (!dir || !path.isAbsolute(dir)) return;
+  if (explorerWin && !explorerWin.isDestroyed()) {
+    surface(explorerWin);
+    if (explorerReady) explorerWin.webContents.send('fx:open', dir); else pendingOpen.push(dir);
+    return;
+  }
+  pendingOpen.push(dir);
   createExplorerWindow();
 }
 
@@ -391,6 +414,7 @@ function showWhenReady(win) {
 }
 
 function createExplorerWindow() {
+  explorerReady = false;
   explorerWin = new BrowserWindow({
     width: 1280, height: 820, minWidth: 800, minHeight: 500, frame: false, show: false,
     webPreferences: { nodeIntegration: false, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
@@ -437,19 +461,25 @@ function createPhotosWindow(folder, imagePath, sortedImagePaths) {
 // path), so `--select <file>` arrives intact only as additionalData.
 // Paths are resolved HERE, against this launch's own working folder, so
 // `fluent-explorer --select pic.jpg` works from a terminal.
-const abs = p => (p ? path.resolve(p) : p);
+const abs = p => (p ? path.resolve(process.env.FX_CWD || process.cwd(), p) : p); // the caller's folder: the launcher passes it
 const sel0 = (argAfter(process.argv, '--select') || [null])[0];
 const reuse0 = argAfter(process.argv, '--photos-reuse', 2);
+// A folder or file named at launch (`fluent-explorer ~/Pictures [--fresh]`): app/args.js.
+const launchReq = isPhotosOnly ? { open: null, reveal: null, fresh: false } : require('./args').launchRequest(process.argv.slice(2));
 const launchAsk = {
-  select: abs(sel0),
+  select: abs(sel0) || launchReq.reveal,
   photosReuse: reuse0 ? reuse0.map(abs) : null,
+  open: launchReq.open,
 };
+// --fresh (tests, scripts): start without the last session, and leave the saved one untouched.
+const sessionFrozen = launchReq.fresh;
 const gotSingleInstanceLock = app.requestSingleInstanceLock(launchAsk);
 if (!gotSingleInstanceLock) {
   app.quit();
 } else {
 app.on('second-instance', (event, argv, _cwd, ask) => {
   if (ask && ask.select) return revealInExplorer(ask.select);
+  if (ask && ask.open) return openInExplorer(ask.open);
   if (ask && Array.isArray(ask.photosReuse)) return showInPhotos(ask.photosReuse[0], ask.photosReuse[1]);
   const i = argv.indexOf('--photos');
   if (i >= 0) {
@@ -476,6 +506,7 @@ app.whenReady().then(() => {
     else callback({ path: '/' + fp });
   });
   if (launchAsk.select) revealInExplorer(launchAsk.select);
+  else if (launchAsk.open) openInExplorer(launchAsk.open);
   else if (launchAsk.photosReuse) showInPhotos(launchAsk.photosReuse[0], launchAsk.photosReuse[1]);
   else if (isPhotosOnly) createPhotosWindow(process.argv[3] || path.join(HOME, 'Pictures'), process.argv[4] || '');
   else createExplorerWindow();
@@ -1051,6 +1082,17 @@ ipcMain.handle('fs:copyFile', async (_, s, d) => {
   try { await universalCopyFile(s, path.join(d, path.basename(s))); return { ok: 1 }; }
   catch (e) { return { ok: 0, error: e.message }; }
 });
+// NEW FOLDER: "New folder", or "New folder (2)", (3)... -- the first name free ON DISK (hidden
+// or filtered-out names count too). Made without `recursive`, so it never reuses one that exists.
+ipcMain.handle('fs:newFolder', async (_, dir) => {
+  if (typeof dir !== 'string' || !path.isAbsolute(dir)) return { ok: 0, error: 'not a folder' };
+  for (let k = 1; k < 1000; k++) {
+    const name = k === 1 ? 'New folder' : `New folder (${k})`;
+    try { await fs.promises.mkdir(path.join(dir, name)); return { ok: 1, name, path: path.join(dir, name) }; }
+    catch (e) { if (e.code !== 'EEXIST') return { ok: 0, error: e.message }; }
+  }
+  return { ok: 0, error: 'too many folders named "New folder"' };
+});
 ipcMain.handle('fs:mkdir', async (_,p) => { try{await fs.promises.mkdir(p,{recursive:true});return{ok:1}}catch(e){return{ok:0,error:e.message}} });
 ipcMain.handle('fs:stat', async (_,p) => { try{const s=await fs.promises.stat(p);return{ok:1,stats:{size:s.size,created:s.birthtime.toISOString(),modified:s.mtime.toISOString(),permissions:(s.mode&0o777).toString(8),isDirectory:s.isDirectory()}}}catch(e){return{ok:0,error:e.message}} });
 ipcMain.handle('fs:permanentDelete', async (event, filePaths) => {
@@ -1100,16 +1142,19 @@ ipcMain.handle('cfg:save', async (_,n,d) => { try{await fs.promises.writeFile(cf
 
 // ══════════════ SESSION SAVE/RESTORE ══════════════
 ipcMain.handle('session:save', async (_, data) => {
+  if (sessionFrozen) return { ok: 1 };
   try { await fs.promises.writeFile(cfgFile('session'), JSON.stringify(data, null, 2)); return { ok: 1 }; } catch { return { ok: 0 }; }
 });
 // SYNCHRONOUS save — called from the renderer's beforeunload/pagehide so the session is
 // flushed to disk before the window is destroyed (WM close / quit / reload). This is the
 // safety net that stops open tabs + history being lost on an unclean close.
 ipcMain.on('session:saveSync', (e, data) => {
+  if (sessionFrozen) { e.returnValue = 1; return; }
   try { fs.writeFileSync(cfgFile('session'), JSON.stringify(data, null, 2)); } catch {}
   e.returnValue = 1;
 });
 ipcMain.handle('session:load', async () => {
+  if (sessionFrozen) return null;
   try { return JSON.parse(await fs.promises.readFile(cfgFile('session'), 'utf8')); } catch { return null; }
 });
 
@@ -1984,20 +2029,23 @@ ipcMain.handle('fs:smartCopy', async (event, srcPath, destDir) => {
 });
 
 // ══════════════ RENAME WITH VALIDATION ══════════════
-ipcMain.handle('fs:smartRename', async (event, oldPath, newName) => {
+// A new name is one name, never a path: "a/b" or ".." would move the file somewhere else.
+function badName(n) {
+  if (typeof n !== 'string' || !n.trim()) return 'A name can\'t be empty.';
+  if (n.includes('/') || n.includes('\0')) return 'A name can\'t contain /.';
+  if (n === '.' || n === '..') return 'That name is reserved.';
+  if (Buffer.byteLength(n) > 255) return 'That name is too long.';
+  return '';
+}
+// The name taken: { ok: 0, exists: true }, and the page asks (in the page, where agents and
+// screen readers see it) before calling again with replace = true.
+ipcMain.handle('fs:smartRename', async (event, oldPath, newName, replace) => {
+  const bad = badName(newName);
+  if (bad) return { ok: 0, error: bad };
   const dir = path.dirname(oldPath);
   const newPath = path.join(dir, newName);
   if (oldPath === newPath) return { ok: 1 };
-  // Check if target exists
-  try {
-    await fs.promises.access(newPath);
-    const win = BrowserWindow.fromWebContents(event.sender);
-    const r = await dialog.showMessageBox(win, {
-      type: 'warning', buttons: ['Cancel', 'Replace'],
-      message: `"${newName}" already exists. Replace it?`
-    });
-    if (r.response === 0) return { ok: 0, cancelled: true };
-  } catch {}
+  if (!replace) { try { await fs.promises.lstat(newPath); return { ok: 0, exists: true }; } catch {} }
   try { await fs.promises.rename(oldPath, newPath); return { ok: 1 }; }
   catch (e) { return { ok: 0, error: e.message }; }
 });
