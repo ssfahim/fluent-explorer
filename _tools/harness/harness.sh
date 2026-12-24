@@ -16,13 +16,13 @@
 # they could connect to it then (ponytail: --remote-debugging-pipe or a network namespace if so).
 set -euo pipefail
 R="${FX_HARNESS:-/tmp/fx-harness-$(id -u)}"
-case "$R" in /tmp/?*) ;; *) echo "FX_HARNESS must be a folder under /tmp" >&2; exit 64;; esac
+case "$R" in */..*|*/./*) echo "FX_HARNESS must not contain . or .. parts" >&2; exit 64;; /tmp/?*) ;; *) echo "FX_HARNESS must be a folder under /tmp" >&2; exit 64;; esac
 INSTALL="${FX_INSTALL:-$HOME/.local/share/win-explorer}"
 CDP="${FX_CDP:-9335}"
 SRC="$(cd "$(dirname "$0")/../.." && pwd)"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-pids() { grep -l "HOME=$R/home" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3 || true; }
+pids() { grep -lzx "HOME=$R/home" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3 || true; }
 stop() {
   for p in $(pids); do kill "$p" 2>/dev/null || true; done
   sleep 1
@@ -40,7 +40,7 @@ case "${1:-}" in
     mkdir -p -m 700 "$R/run"
     # The code as it is in this checkout (tracked and new files), without macOS ._ files.
     if git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1; then
-      (cd "$SRC" && git ls-files -co --exclude-standard -z | xargs -0 tar cf - 2>/dev/null) | (cd "$R/app" && tar xf -)
+      (cd "$SRC" && git ls-files -co --exclude-standard -z | tar cf - --null -T - 2>/dev/null) | (cd "$R/app" && tar xf -)
     else # a plain copy of a checkout (no .git): everything but installed modules
       (cd "$SRC" && tar cf - --exclude=./node_modules --exclude=./.git .) | (cd "$R/app" && tar xf -)
     fi
@@ -59,8 +59,9 @@ G
     (cd "$R/app" && NODE_PATH="$INSTALL/node_modules" node "$HERE/fixtures.js" "$R/home" "${FX_SAVED:-0}")
     LAUNCH=(xvfb-run -a -s "-screen 0 1600x1000x24" "$INSTALL/node_modules/electron/dist/electron" main.js --no-sandbox --remote-debugging-port="$CDP" "$@")
     [ "${FX_A11Y:-0}" = 1 ] && LAUNCH=(dbus-run-session -- bash -c '/usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1; exec "$@"' _ "${LAUNCH[@]}")
-    (cd "$R/app" && setsid env -i PATH="$R/bin:$PATH" HOME="$R/home" XDG_RUNTIME_DIR="$R/run" LANG="${LANG:-C.UTF-8}" \
-      nohup "${LAUNCH[@]}" > "$R/log.txt" 2>&1 < /dev/null &)
+    # Fully detached: it must not keep this script's output open (a pipe reading it would wait forever).
+    (cd "$R/app" && exec setsid env -i PATH="$R/bin:$PATH" HOME="$R/home" XDG_RUNTIME_DIR="$R/run" LANG="${LANG:-C.UTF-8}" \
+      nohup "${LAUNCH[@]}") > "$R/log.txt" 2>&1 < /dev/null &
     for _ in $(seq 1 60); do
       curl -s -m 2 "127.0.0.1:$CDP/json" 2>/dev/null | grep -q '"type": "page"' && { sleep 3; echo "started: $R (DevTools 127.0.0.1:$CDP)"; exit 0; }
       sleep 0.5
