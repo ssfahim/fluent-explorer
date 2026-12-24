@@ -40,7 +40,7 @@
     warning: '<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
   };
-  const FxIcon = name => svg(I[name] || I.documents);
+  const FxIcon = name => svg(Object.prototype.hasOwnProperty.call(I, name) ? I[name] : I.documents);
 
   // FILES: a coloured page with its type written on it (PDF, ZIP...), or a folder, picture,
   // video or music shape: told apart by shape and colour, with no font needed for the shape.
@@ -49,7 +49,7 @@
     sheet: ['#1E8A4C', 'XLS'], slides: ['#D26A1E', 'PPT'], archive: ['#8A6D3B', 'ZIP'], code: ['#5A6B7D', '</>'], text: ['#6B7280', 'TXT'],
     app: ['#3F51B5', 'APP'], other: ['#9CA3AF', ''],
   };
-  const EXT = {};
+  const EXT = Object.create(null); // no prototype: a file named "a.constructor" is just an unknown type
   for (const [k, list] of Object.entries({
     image: 'jpg jpeg png gif bmp webp svg ico tiff avif heic', video: 'mp4 avi mkv mov webm flv wmv m4v mpg mpeg 3gp',
     audio: 'mp3 wav flac ogg aac m4a opus', pdf: 'pdf', doc: 'doc docx odt rtf', sheet: 'xls xlsx ods csv', slides: 'ppt pptx odp',
@@ -60,7 +60,7 @@
   function FxFileIcon(e) {
     if (e.isDirectory) return `<svg class="ic fic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 6.5A1.5 1.5 0 0 1 4 5h5l2 2h9A1.5 1.5 0 0 1 21.5 8.5v10A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5z" fill="#F4C542" stroke="#C99A1E" stroke-width="1"/><path d="M2.5 9.5h19" stroke="#E0AE2A" stroke-width="1"/></svg>`;
     const x = String(e.ext || '').toLowerCase(), kind = e.isVideo ? 'video' : e.isImage ? 'image' : EXT[x] || 'other';
-    const [col, tag] = KIND[kind], label = (tag || x.slice(0, 4).toUpperCase()).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+    const [col, tag] = Object.prototype.hasOwnProperty.call(KIND, kind) ? KIND[kind] : KIND.other, label = (tag || x.slice(0, 4).toUpperCase()).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
     return `<svg class="ic fic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 2.5h9.5L19 7v14.5H5z" fill="#fff" stroke="#9CA3AF" stroke-width="1"/><path d="M14.5 2.5V7H19" fill="#E5E7EB" stroke="#9CA3AF" stroke-width="1"/>`
       + `<rect x="3" y="12.5" width="15" height="7" rx="1" fill="${col}"/>`
       + (label ? `<text x="10.5" y="17.6" text-anchor="middle" font-size="5.2" font-weight="700" font-family="sans-serif" fill="#fff">${label}</text>` : '') + '</svg>';
