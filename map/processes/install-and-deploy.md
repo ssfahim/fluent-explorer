@@ -20,9 +20,9 @@ The app runs from that copy, not from the repo: re-run it after every pull. It n
 
 ## Steps
 
-1. Copy: top files `install.sh:36`, code folders replaced whole `install.sh:41`, old loose copies → `.before-folders/` `install.sh:48`.
-2. `npm install` in the install folder `install.sh:53`.
-3. Launchers run `electron main.js` `install.sh:57`; `~/.local/bin/fluent-explorer` links to the first `install.sh:74`; menu entries `install.sh:80`.
+1. Copy: top files `install.sh::for f in package.json`, code folders replaced whole `install.sh::for d in app windows`, old loose copies → `.before-folders/` `install.sh::.before-folders`.
+2. `npm install` in the install folder `install.sh::npm install`.
+3. Launchers run `electron main.js` `install.sh::launch-explorer.sh`; `~/.local/bin/fluent-explorer` links to the first `install.sh::ln -sf`; menu entries `install.sh::win-explorer.desktop`.
 4. Check: `head -1 ~/.cache/winex-debug.log` shows the new version after a restart; walk [docs/TESTING.md](../../docs/TESTING.md).
 
 ## If you change this

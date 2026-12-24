@@ -17,9 +17,9 @@ Shows a screen-sized display copy instead of the full picture: decoding full pic
 
 ## Shape
 
-- Created by `createPhotosWindow` `app/main.js:407`; reused by `showInPhotos` `app/main.js:275`
-- Gets its sorted list from `photos:getSortedList` `app/main.js:336`
-- Display copies `resolveDisplayPath` `app/main.js:888`
+- Created by `app/main.js::createPhotosWindow`; reused by `app/main.js::showInPhotos`
+- Gets its sorted list from `app/main.js::photos:getSortedList`
+- Display copies `app/main.js::resolveDisplayPath`
 
 ## Connected to
 

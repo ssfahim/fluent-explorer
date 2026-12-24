@@ -1,7 +1,8 @@
 # Fluent Explorer map - catalog
 
 The system map: what the parts are, how they move, what a change hits. The code is the source of
-truth; every card cites it (`path:line`, verified 2026-12-23). Open one card, not the folder.
+truth; every card cites it as `path::name` (grep the name; `_tools/cites.py` checks they all exist).
+Open one card, not the folder.
 
 ## Where things live
 

@@ -18,7 +18,7 @@ entity: {path to the owning file}
 
 - {keys, constraints, or owning files}
 
-Citations: `{path}:{line}`
+Citations: `{path}::{name}` (a function, channel or section title; never a line number)
 
 ## Connected to
 

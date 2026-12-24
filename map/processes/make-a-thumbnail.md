@@ -20,9 +20,9 @@ Only visible tiles ask, and each answer is cached by path hash, so big folders s
 
 ## Steps
 
-1. Explorer observes tiles `windows/explorer.html:609`.
-2. `fs:getThumb` `app/main.js:851`: memory cache, then `~/.cache/winex-thumbs/<hash>.jpg`.
-3. Missing: `generateThumbFile` `app/main.js:735` → helper `workers/thumb-worker.js:26`.
+1. Explorer observes tiles `windows/explorer.html::THUMBNAIL PIPELINE`.
+2. `app/main.js::fs:getThumb`: memory cache, then `~/.cache/winex-thumbs/<hash>.jpg`.
+3. Missing: `app/main.js::generateThumbFile` → helper `workers/thumb-worker.js::thumb`.
 
 ## If you change this
 

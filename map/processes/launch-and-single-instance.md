@@ -22,8 +22,8 @@ One app, many entry points (menu, `fluent-explorer --select <file>`, `--photos-r
 
 1. `main.js` → `require('./app/main.js')`.
 2. `userData` pinned to `~/.config/Electron` (top of `app/main.js`).
-3. Arguments read into `launchAsk` `app/main.js:443`; lock `app/main.js:447`; others handled in `second-instance` `app/main.js:451`.
-4. On ready: `localthumb://` protocol `app/main.js:470`, then the window for the request (`revealInExplorer` `app/main.js:261`, `showInPhotos` `app/main.js:275`, or `createExplorerWindow` `app/main.js:393`).
+3. Arguments read into `app/main.js::launchAsk`; lock `app/main.js::gotSingleInstanceLock`; others handled in `app/main.js::second-instance`.
+4. On ready: `localthumb://` protocol `app/main.js::localthumb`, then the window for the request (`app/main.js::revealInExplorer`, `app/main.js::showInPhotos`, or `app/main.js::createExplorerWindow`).
 
 ## If you change this
 

@@ -9,16 +9,16 @@ description: ~/.config/winex-*.json and fluent-explorer-memory.json: settings, s
 
 # Settings and memory
 
-The app's settings: `~/.config/winex-<name>.json` (`cfgFile` `app/main.js:1071`) and `~/.config/fluent-explorer-memory.json` (`MEMORY_FILE` `app/main.js:2087`).
+The app's settings: `~/.config/winex-<name>.json` (`app/main.js::cfgFile`) and `~/.config/fluent-explorer-memory.json` (`app/main.js::MEMORY_FILE`).
 
 ## Why this shape
 
-Plain JSON next to other apps' config. Older names are still read and copied to the new name (`LEGACY_CONFIG_NAMES` `app/main.js:1074`), so no version loses them.
+Plain JSON next to other apps' config. Older names are still read and copied to the new name (`app/main.js::LEGACY_CONFIG_NAMES`), so no version loses them.
 
 ## Shape
 
-- `winex-settings`, `winex-sortprefs`, `winex-bookmarks`, `winex-networks`, `winex-session` (open tabs and history: `session:save` `app/main.js:1102`, synchronous on close `app/main.js:1108`)
-- `fluent-explorer-memory.json`: favourites, bookmarks, pinned and recent folders; "version-agnostic" `app/main.js:2086`
+- `winex-settings`, `winex-sortprefs`, `winex-bookmarks`, `winex-networks`, `winex-session` (open tabs and history: `app/main.js::session:save`, synchronous on close `app/main.js::session:saveSync`)
+- `fluent-explorer-memory.json`: favourites, bookmarks, pinned and recent folders; "version-agnostic" `app/main.js::This file is version-agnostic`
 
 ## Connected to
 

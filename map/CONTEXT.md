@@ -2,7 +2,9 @@
 
 1. Start at [effects/CONTEXT.md](effects/CONTEXT.md) when changing something, or at the cluster
    index when asking what something is. Open one card; follow its links only when needed.
-2. A card cites the code. If a card and the code disagree, the code wins: fix the card.
+2. A card cites the code as `path::name`: grep the name to land on it. If a card and the code
+   disagree, the code wins: fix the card. Rename a cited function and `_tools/cites.py` fails
+   until the card follows.
 3. Every card is in one universe:
    - **live**: in force; build on it.
    - **leftover**: still there, no longer the main path (old config names, the old loose files in
