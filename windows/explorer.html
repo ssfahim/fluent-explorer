@@ -857,9 +857,10 @@ async function saveNetLoc(){const loc=curNetLoc();if(!loc.host)return netMsg('‚ù
 async function rmNet(i){netLoc.locations.splice(i,1);await api.saveCfg('networks',netLoc);renderSB()}
 async function mountNet(i){
   const loc=netLoc.locations[i];
-  // If we have a saved mountPath that still exists, go directly there. Not an old /tmp one: anyone
-  // can make that folder; mounting again reuses the share when it really is still mounted.
-  if(loc.mountPath&&!loc.mountPath.startsWith('/tmp/')){try{await api.stat(loc.mountPath);nav(loc.mountPath);return}catch{}}
+  // A share added from the desktop's own mounts (no host) opens where it is. Any other goes
+  // through mount, which reuses a live mount at once: a saved path alone may be an empty
+  // leftover folder (or, under /tmp, one anyone could have made).
+  if(loc.mountPath&&!loc.host){try{await api.stat(loc.mountPath);nav(loc.mountPath);return}catch{}}
   // Otherwise try to (re)mount ‚Äî like Windows reconnecting a mapped drive on access.
   const r=await api.netMount(loc);
   if(r.ok){loc.mountPath=r.mountPath;await api.saveCfg('networks',netLoc);nav(r.mountPath)}
