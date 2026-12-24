@@ -83,7 +83,7 @@ select{font-family:inherit;color:var(--tx);background:var(--ib);border:1px solid
 .sz-xl{--grid-cell:200px;--thumb-size:150px;--icon-font:64px;--gi-h:196px}
 /* VIRTUALIZATION: skip rendering offscreen items entirely. Huge win for folders with
    thousands of files — the browser only lays out / paints what's near the viewport. */
-.vwrap{position:relative}.vrow{position:absolute;left:0;right:0}.vrow.tv{flex-wrap:nowrap} /* one drawn row = one row, always */
+.content:focus{outline:none}.vwrap{position:relative}.vrow{position:absolute;left:0;right:0}.vrow.tv{flex-wrap:nowrap} /* one drawn row = one row, always */
 .vprobe{position:absolute;left:12px;right:12px;top:0;visibility:hidden;pointer-events:none}
 /* LIST */
 .lh{display:grid;grid-template-columns:2fr 80px 110px 100px;padding:4px 12px;font-size:12px;color:var(--t3);border-bottom:1px solid var(--bd);font-weight:600;gap:8px}
@@ -149,7 +149,7 @@ const isDoc=e=>!e.isDirectory&&DOC_RE.test(e.name);
 function selectBy(what){const t=ct();if(!t)return;const F=t.filtered;
   if(what==='all')t.sel=new Set(F.filter(e=>(t.typeFilter||'all')==='all'||!e.isDirectory).map(e=>e.name));
   else if(what==='none'){t.sel=new Set();t.cursor=null;t.anchor=null}
-  else if(what==='invert')t.sel=new Set(F.filter(e=>!t.sel.has(e.name)).map(e=>e.name));
+  else if(what==='invert')t.sel=new Set(F.filter(e=>!t.sel.has(e.name)&&((t.typeFilter||'all')==='all'||!e.isDirectory)).map(e=>e.name));
   else{const ok=what==='pictures'?(e=>e.isImage):what==='videos'?(e=>e.isVideo):(e=>isDoc(e));t.sel=new Set(F.filter(ok).map(e=>e.name))}
   syncSelectionCSS(focusedPane());}
 const SELECT_ITEMS=()=>[['Select all',()=>selectBy('all')],['Select none',()=>selectBy('none')],['Invert selection',()=>selectBy('invert')],'-',
@@ -422,7 +422,7 @@ async function toggleCacheFolder(){
     if(r.ok)renderTB();
   }
 }
-function setIconSize(sz){iconSize=sz;for(const p of panes){p.el.className='content sz-'+sz;if(p.v){vLayout(p);vRender(p,true)}}settings.iconSize=sz;api.saveCfg('settings',settings)} // new tile sizes: lay the rows out again
+function setIconSize(sz){iconSize=sz;for(const p of panes){p.el.className='content sz-'+sz;if(p.v&&!p.el.querySelector('.rename-input')){vLayout(p);vRender(p,true)}}settings.iconSize=sz;api.saveCfg('settings',settings)} // new tile sizes: lay the rows out again
 
 // ═══ SORT (per-tab) ═══
 function doSort(){const t=ct();sortEnt(t);filterEnt(focusedPane());renderTB();sortPrefs[t.path]={sortBy:t.sortBy,sortAsc:t.sortAsc,groupBy:t.groupBy};api.saveCfg('sortprefs',sortPrefs)}
@@ -496,6 +496,7 @@ async function navPane(paneIdx,dir,addH=true,saveScroll=true){
   // Remember scroll of the folder we're leaving (per-folder, restored on Back).
   if(!t.scrollPos)t.scrollPos={};
   if(saveScroll&&t.path)t.scrollPos[t.path]=pane.el.scrollTop;
+  if(t.path!==dir)t.typeFilter='all'; // a type filter is for the folder it was set in
   if(addH){
     // Don't push a duplicate of where we already are — that's what made Back "do nothing".
     if(t.hist[t.hi]!==dir){ t.hist=t.hist.slice(0,t.hi+1); t.hist.push(dir); t.hi=t.hist.length-1; }
@@ -591,7 +592,7 @@ function editAddress(){
 function renderSB(){const t=ct(),sb=document.getElementById('sidebar');const quick=[{n:'Home',i:'🏠',p:qp.home},{n:'Desktop',i:'🖥️',p:qp.desktop},{n:'Documents',i:'📄',p:qp.documents},{n:'Downloads',i:'⬇️',p:qp.downloads},{n:'Music',i:'🎵',p:qp.music},{n:'Pictures',i:'🖼️',p:qp.pictures},{n:'Videos',i:'🎬',p:qp.videos},{n:'Trash',i:'🗑️',p:qp.trash}];let h='<div class="st">Quick Access</div>';for(const q of quick)h+=`<div class="si${t.path===q.p?' a':''}" data-path="${escAttr(q.p)}"><span class="ico">${q.i}</span>${q.n}</div>`;h+='<div class="st">Favourites <button onclick="addFav()" aria-label="Add this folder to Favourites" title="Add this folder to Favourites">+</button></div>';for(let i=0;i<bm.favourites.length;i++){const f=bm.favourites[i],n=f.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===f?' a':''}" data-path="${escAttr(f)}"><span class="ico">⭐</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmFav(${i})">✕</span></div>`}h+='<div class="st">Bookmarks <button onclick="addBm()" aria-label="Bookmark this folder" title="Bookmark this folder">+</button></div>';for(let i=0;i<bm.bookmarks.length;i++){const b2=bm.bookmarks[i],n=b2.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===b2?' a':''}" data-path="${escAttr(b2)}"><span class="ico">🔖</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmBmk(${i})">✕</span></div>`}h+='<div class="st">Network <button onclick="showNetDlg()" aria-label="Add a network location" title="Add a network location">+</button></div>';for(let i=0;i<netLoc.locations.length;i++){const nl=netLoc.locations[i];h+=`<div class="si" onclick="mountNet(${i})"><span class="ico">🌐</span>${escAttr(nl.name||nl.host)}<span class="rm" onclick="event.stopPropagation();rmNet(${i})">✕</span></div>`}h+='<div class="st" style="margin-top:8px">System</div>';h+=`<div class="si" data-path="/"><span class="ico">💻</span>Root (/)</div>`;sb.innerHTML=h;
   sb.querySelectorAll('.si').forEach(x=>{x.setAttribute('role','link');x.tabIndex=0;x.setAttribute('aria-label',plainName(x.textContent));x.querySelector('.ico')?.setAttribute('aria-hidden','true');
     const rm=x.querySelector('.rm');if(rm){rm.setAttribute('role','button');rm.setAttribute('aria-label','Remove '+plainName(x.textContent))}
-    x.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();x.click()}}})}
+    x.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();x.click()}}})}
 
 // ═══ BUILD CONTENT — a virtual list: only the rows on screen are built ═══
 // A folder of 10,000 files used to become 10,000 tiles (and as many accessibility nodes) at once.
@@ -628,7 +629,7 @@ function itemHtml(e,t,pi,idx){
 function buildContent(pane){
   pane=pane||focusedPane();const t=tabOfPane(pane),el=pane.el;if(!t)return;
   const isFocused=(pane===focusedPane());
-  if(!t.filtered.length){pane.v=null;el.innerHTML='<div class="empty"><div class="big">📂</div><div>This folder is empty</div></div>';pane.imgMap=new Map();if(isFocused)updStat();return}
+  if(!t.filtered.length){pane.v=null;const tf=t.typeFilter||'all',none=t.entries.length&&(tf!=='all'||(t.search||'').trim());el.innerHTML=`<div class="empty"><div class="big">📂</div><div>${none?(tf!=='all'?'No '+tf+' here':'Nothing matches'):'This folder is empty'}</div></div>`;pane.imgMap=new Map();if(isFocused)updStat();return}
 
   // Group
   let groups;
@@ -639,7 +640,7 @@ function buildContent(pane){
   const prevScroll=el.scrollTop;
   pane.v={groups:Object.entries(groups),vm:t.vm,idx:new Map(t.filtered.map((e,i)=>[e,i])),range:null};
   el.innerHTML='<div class="vwrap" role="none"></div>'; // layout only: the files stay the listbox's own options
-  el.setAttribute('role','listbox');el.setAttribute('aria-multiselectable','true');el.setAttribute('aria-label','Files in '+(t.path.split('/').filter(Boolean).pop()||'/'));
+  el.tabIndex=0;el.setAttribute('role','listbox');el.setAttribute('aria-multiselectable','true'); // focusable, so aria-activedescendant is announcedel.setAttribute('aria-label','Files in '+(t.path.split('/').filter(Boolean).pop()||'/'));
   vLayout(pane);
   // Restore the saved scroll position only on a fresh navigation; during background
   // "load more" re-renders keep wherever the user has scrolled to.
@@ -751,7 +752,8 @@ async function flushThumbs(pane){
       }
       // Generate the rest in chunks of 30 (main caps concurrency + memory internally).
       for(let i=0;i<need.length;i+=30){
-        const chunk=need.slice(i,i+30);
+        const chunk=need.slice(i,i+30).filter(p=>pane.imgMap.has(p)); // scrolled past: skip
+        if(!chunk.length) continue;
         let results=null;
         try{ results=await api.generateThumbBatch(chunk, 0); }catch{} // no per-chunk batch id → no abort churn
         if(!results) continue;
@@ -789,6 +791,7 @@ function toggleAtCursor(){const pane=focusedPane(),t=tabOfPane(pane);if(!t||!t.f
   t.sel.has(n)?t.sel.delete(n):t.sel.add(n);syncSelectionCSS(pane)}
 function moveCursor(dir,extend,keep){
   const pane=focusedPane(),t=tabOfPane(pane); if(!t||!t.filtered.length)return; t.kbd=true;
+  if(document.activeElement===document.body)pane.el.focus({preventScroll:true});
   let cur=(t.cursor!=null&&t.cursor<t.filtered.length)?t.cursor:t.filtered.findIndex(e=>t.sel.has(e.name));
   if(cur<0)cur=0;
   const cols=(t.vm==='list')?1:gridCols(pane);
@@ -1035,7 +1038,7 @@ function wirePane(pane){
   const el=pane.el;
   // The virtual list: draw the rows near the screen as it scrolls; lay out again when the width changes.
   el.addEventListener('scroll',()=>{if(!pane.vraf)pane.vraf=requestAnimationFrame(()=>{pane.vraf=0;vRender(pane)})},{passive:true});
-  new ResizeObserver(()=>{const v=pane.v;if(v&&Math.abs(Math.max(0,el.clientWidth-24)-v.W)>1){vLayout(pane);vRender(pane,true)}}).observe(el);
+  new ResizeObserver(()=>{const v=pane.v;if(v&&!el.querySelector('.rename-input')&&Math.abs(Math.max(0,el.clientWidth-24)-v.W)>1){vLayout(pane);vRender(pane,true)}}).observe(el); // during a rename: after it (the commit re-lays out)
   // External drops (from Nemo/desktop): onto a folder tile → into that folder, else into this pane's folder.
   const dropTile=e=>e.target.closest('.gi[data-isdir="1"],.li[data-isdir="1"],.ti[data-isdir="1"]');
   el.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';dropTile(e)?.classList.add('dov')});
@@ -1048,6 +1051,7 @@ function wirePane(pane){
   el.addEventListener('contextmenu',e=>{const it=entryOf(e);if(it)showCtx(e,it.path,it.isDirectory,it.isImage,it.isVideo||false);else showBgCtx(e)});
   el.addEventListener('mousedown',e=>{
     if(e.button!==0)return;
+    if(!e.target.closest('input,select,button,.rename-input'))el.focus({preventScroll:true}); // the list has focus: screen readers follow its cursor
     const tile=e.target.closest('.gi,.li,.ti');
     if(tile){
       dragState={srcPath:tile.getAttribute('data-path'),srcName:tile.getAttribute('data-name'),srcPaneIdx:panes.indexOf(pane),startX:e.clientX,startY:e.clientY,active:false,dropTile:null};
@@ -1217,7 +1221,7 @@ document.addEventListener('keydown',e=>{
   if(e.ctrlKey&&(e.key==='t'||e.key==='T')){e.preventDefault();addTab(ct().path);return;}
   if(e.ctrlKey&&(e.key==='w'||e.key==='W')){e.preventDefault();closeTab(focusedPane()?.tabId);return;}
   if(e.ctrlKey&&(e.key==='a'||e.key==='A')){e.preventDefault();selectBy('all');return;}
-  if(e.ctrlKey&&(e.key===' '||e.code==='Space')){e.preventDefault();toggleAtCursor();return;}
+  if(e.ctrlKey&&(e.key===' '||e.code==='Space')&&!(e.target.closest&&e.target.closest('button,a,[role=link],[role=tab],[role=button]'))){e.preventDefault();toggleAtCursor();return;}
   if(e.ctrlKey&&!e.altKey&&/^Arrow(Left|Right|Up|Down)$/.test(e.key)){e.preventDefault();moveCursor(e.key.slice(5).toLowerCase(),false,true);return;}
   if(e.key==='F6'){e.preventDefault();if(panes.length>1)setFocus((focusedPaneIdx+1)%panes.length);return;}
   if(e.key==='F12'){e.preventDefault();showDebugLog();return;}
@@ -1233,7 +1237,8 @@ document.addEventListener('keydown',e=>{
   }
   // Space (not while typing a name): pick or unpick the item at the keyboard cursor, as in Windows.
   // Ctrl+Space does the same, but input-method switchers often take it first.
-  if(e.key===' '&&!e.ctrlKey&&!e.altKey&&!taBuf){e.preventDefault();toggleAtCursor();return;}
+  const onControl=e.target.closest&&e.target.closest('button,a,[role=link],[role=tab],[role=button],[role=menuitem],.ctx'); // Space/Enter there are the control's own
+  if(e.key===' '&&!e.ctrlKey&&!e.altKey&&!taBuf&&!onControl){e.preventDefault();toggleAtCursor();return;}
   // Type-ahead: typing letters jumps to the first matching file
   if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&e.key&&e.key.length===1){ typeAhead(e.key); }
 });

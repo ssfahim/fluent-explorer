@@ -16,8 +16,9 @@ const ROOT = require('path').join(__dirname, '..');
 // (`npm start`) keeps its own folder and lock, so it never hands off to the installed one.
 if (ROOT === require('path').join(require('os').homedir(), '.local/share/win-explorer'))
   app.setPath('userData', require('path').join(app.getPath('appData'), 'Electron'));
-// The name screen readers, voice control and agents see (AT-SPI): "Fluent Explorer".
-app.setName('Fluent Explorer');
+// The name screen readers, voice control and agents see over AT-SPI comes from the PROGRAM
+// name: the launchers start Electron as "Fluent Explorer" (exec -a). Not app.setName: that
+// would also move a source checkout's settings folder.
 
 // Capture native crashes (renderer/GPU/utility) as local minidumps. NOTE: a Linux OOM-killer
 // SIGKILL of the whole process is uncatchable and produces no dump — that's why "force-quit, no
