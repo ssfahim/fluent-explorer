@@ -1183,7 +1183,7 @@ async function wallInput(fp) {
 // The picture work runs in a system Node process (wall-worker.js): decoding pictures inside
 // Electron crashed the whole app (SIGTRAP). With no `node`, it runs here one job at a time.
 const WW = require('../workers/wall-worker');
-const { wallOrder, wallHomeDir, wallAdd, wallSavedMerge, wallMove } = require('../workers/wall-layout');
+const { wallOrder, wallHomeDir, wallAdd, wallSavedMerge, wallMove, wallMoveMany } = require('../workers/wall-layout');
 async function wallRun(req) {
   const nodeBin = findNode();
   if (nodeBin) {
@@ -1380,7 +1380,7 @@ function wallSaved(setAside = [], removed = [], info = null, move = null) {
     if (fresh) { list = []; for (const e of await wallHistory()) list.push(...e.pool.filter(p => !e.paths.includes(p))); }
     if (info) info.before = new Set(list); // read and changed in ONE turn of the queue
     let out = wallSavedMerge(list, setAside, removed, WALL_POOL);
-    if (move) out = wallMove(out, move.p, move.before);
+    if (move) out = move.batch ? wallMoveMany(out, move.batch, move.before) : wallMove(out, move.p, move.before);
     if (fresh || JSON.stringify(out) !== JSON.stringify(list)) {
       await fs.promises.mkdir(WALL_DIR, { recursive: true });
       await fs.promises.writeFile(WALL_SAVED + '.tmp', JSON.stringify({ paths: out }), { mode: 0o600 });
@@ -1404,9 +1404,18 @@ ipcMain.handle('wall:save', async (ev, list) => {
 
 // Sorting the saved list by hand (drag one before another): only the list changes, so the
 // wallpaper is not made again.
-ipcMain.handle('wall:savedMove', (_, p, before) => wallOp(async () => {
+ipcMain.handle('wall:savedMove', (_, p, before) => {
   if (typeof p !== 'string' || (before != null && typeof before !== 'string')) return { ok: 0, error: 'not a picture' };
-  const out = await wallSaved([], [], null, { p, before: before == null ? null : before });
+  return wallSavedReorder({ p, before: before == null ? null : before });
+});
+// The Stage: a batch picked from anywhere in the list, dropped together before `before`.
+ipcMain.handle('wall:savedMoveMany', (_, batch, before) => {
+  if (!Array.isArray(batch) || batch.length > WALL_POOL || batch.some(p => typeof p !== 'string') || (before != null && typeof before !== 'string'))
+    return { ok: 0, error: 'not a list of pictures' };
+  return wallSavedReorder({ batch, before: before == null ? null : before });
+});
+function wallSavedReorder(move) { return wallOp(async () => {
+  const out = await wallSaved([], [], null, move);
   if (wallPending) {
     const on = new Set(wallPending.paths), had = new Set(wallPending.pool);
     wallPending.pool = [...wallPending.paths, ...out.filter(x => had.has(x) && !on.has(x))];
@@ -1416,8 +1425,8 @@ ipcMain.handle('wall:savedMove', (_, p, before) => wallOp(async () => {
       const shown = new Set(wallPending.pool); wallLast.saved = out.filter(x => shown.has(x));
     }
   }
-  return { ok: 1 };
-}));
+  return { ok: 1, saved: out };
+}); }
 
 // THE EDITOR WINDOW: its own window, big (it opens maximized the first time, then where it was
 // left), so a long saved list has room. Closing it cancels the wallpaper being edited.

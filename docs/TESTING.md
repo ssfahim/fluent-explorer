@@ -8,6 +8,12 @@
 
 Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.29.0 — The Stage in the wallpaper window
+
+- [ ] ⊕ on saved pictures (anywhere in the list) puts them on the Stage (marked ✓ and outlined, left where they are); dragging a picture onto the Stage does the same; × on the Stage takes one off; Clear empties it.
+- [ ] Drag **⠿ Move all** onto a picture: the whole batch lands just before it, side by side in the order gathered, and stays so after a reopen. Put first / Put last do the same at the ends. The Stage empties after a move.
+- [ ] The Stage keeps its pictures through Shuffle and other remakes; in Full-page sorting it stays pinned at the top while the page scrolls. Click a Stage picture: the list scrolls to it.
+
 ## v1.28.0 — New folder and Rename work; open a folder from the command line
 
 - [ ] 📁 New, Ctrl+Shift+N, right-click on empty space → New folder: "New folder" appears (then "New folder (2)"…), selected, its name editable in place; Enter keeps the typed name, Esc keeps "New folder".
