@@ -13,7 +13,7 @@ for (const f of ['windows/explorer.html', 'windows/photos.html', 'windows/wallpa
     try { new Function(m[1]); } catch (e) { bad++; console.error(`${f} script ${i}: ${e.message}`); }
   }
 }
-for (const f of ['main.js', 'app/main.js', 'app/preload.js', 'app/mounts.js', 'windows/wallpaper-ui.js', 'windows/dialog.js', 'app/args.js', 'workers/wall-layout.js', 'workers/wall-worker.js', 'workers/thumb-worker.js']) {
+for (const f of ['main.js', 'app/main.js', 'app/preload.js', 'app/mounts.js', 'windows/wallpaper-ui.js', 'windows/dialog.js', 'windows/vlist.js', 'app/args.js', 'workers/wall-layout.js', 'workers/wall-worker.js', 'workers/thumb-worker.js']) {
   try { new Function(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/^#!.*/, '')); } catch (e) { if (!/import|await|return/.test(e.message)) { bad++; console.error(`${f}: ${e.message}`); } }
 }
 if (bad) process.exit(1); else console.log('scripts parse');

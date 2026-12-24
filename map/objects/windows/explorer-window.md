@@ -13,7 +13,7 @@ The file manager window (page title "WinExplorer"). One per app; a second launch
 
 ## Why this shape
 
-Builds a folder's tiles once, then fills thumbnails into them as they scroll into view, so a folder of thousands stays fast. Everything outside the page goes through `api.*`.
+A virtual list: only the rows near the screen exist (`windows/explorer.html::vRender`), laid out by arithmetic (`windows/vlist.js::buildRows`, `windows/vlist.js::rowRange`) inside a spacer as tall as the folder, so drawing, the accessibility tree and every selection change cost one screenful. Code that needs a tile that may be off screen calls `windows/explorer.html::showItem` (scrolls there first); the rubber band picks by position (`windows/vlist.js::itemsInRect`). Thumbnails fill in as rows appear. Everything outside the page goes through `api.*`.
 
 ## Shape
 

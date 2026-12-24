@@ -49,3 +49,4 @@ content lives in the folders below. Read a folder's `CONTEXT.md` before changing
 - Archives made on macOS carry `._*` files that break `node --test tests/`; the harness strips them.
 - The worker test needs `sharp`: run tests where the app is installed (`check.sh` finds it).
 - Over AT-SPI the app is named after the PROGRAM (argv[0]), not `app.setName`: the launchers use `exec -a`.
+- Explorer draws only the rows on screen: a tile off screen does not exist until `showItem()` scrolls to it.

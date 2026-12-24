@@ -64,7 +64,7 @@ select{font-family:inherit;color:var(--tx);background:var(--ib);border:1px solid
 .pane-hdr{height:22px;display:none;align-items:center;padding:0 10px;font-size:11px;color:var(--t3);background:var(--tb);border-bottom:1px solid var(--bd);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0}
 .panes.split .pane-hdr{display:flex}
 .panes.split .pane.focused .pane-hdr{color:var(--ac);font-weight:600}
-.content{flex:1;overflow-y:auto;padding:12px;background:var(--sf);position:relative}
+.content{flex:1;overflow-y:auto;scrollbar-gutter:stable;padding:12px;background:var(--sf);position:relative}
 .group-hdr{font-size:12px;font-weight:600;color:var(--t3);padding:8px 4px 4px;border-bottom:1px solid var(--bd);margin:8px 0 4px;text-transform:uppercase;letter-spacing:.3px}
 /* GRID — icon sizes via CSS vars */
 .gv{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--grid-cell),1fr));gap:4px}
@@ -83,9 +83,8 @@ select{font-family:inherit;color:var(--tx);background:var(--ib);border:1px solid
 .sz-xl{--grid-cell:200px;--thumb-size:150px;--icon-font:64px;--gi-h:196px}
 /* VIRTUALIZATION: skip rendering offscreen items entirely. Huge win for folders with
    thousands of files — the browser only lays out / paints what's near the viewport. */
-.gi{content-visibility:auto;contain-intrinsic-size:auto var(--gi-h,110px)}
-.li{content-visibility:auto;contain-intrinsic-size:auto 26px}
-.ti{content-visibility:auto;contain-intrinsic-size:auto 66px}
+.vwrap{position:relative}.vrow{position:absolute;left:0;right:0}.vrow.tv{flex-wrap:nowrap} /* one drawn row = one row, always */
+.vprobe{position:absolute;left:12px;right:12px;top:0;visibility:hidden;pointer-events:none}
 /* LIST */
 .lh{display:grid;grid-template-columns:2fr 80px 110px 100px;padding:4px 12px;font-size:12px;color:var(--t3);border-bottom:1px solid var(--bd);font-weight:600;gap:8px}
 .lh span{cursor:pointer}.lh span:hover{color:var(--ac)}.lh span.sorted{color:var(--ac)}
@@ -131,6 +130,7 @@ body.fs .titlebar{display:none}
 <div id="modals"></div>
 <div id="rubberband"></div>
 
+<script src="vlist.js"></script>
 <script src="dialog.js"></script>
 <script src="wallpaper-ui.js"></script>
 <script>
@@ -248,8 +248,7 @@ async function revealPath(p){
     const idx=t.filtered.findIndex(e=>e.name===name); if(idx<0) return false;
     t.sel=new Set([name]); t.cursor=idx; t.anchor=idx;
     const pane=focusedPane(); syncSelectionCSS(pane);
-    let el=null; pane.el.querySelectorAll('.gi,.li,.ti').forEach(x=>{ if(!el&&x.getAttribute('data-name')===name) el=x; });
-    if(el) el.scrollIntoView({block:'center'});
+    const el=showItem(pane,idx,'center');
     updStat();
     return !!el;
   };
@@ -423,7 +422,7 @@ async function toggleCacheFolder(){
     if(r.ok)renderTB();
   }
 }
-function setIconSize(sz){iconSize=sz;for(const p of panes)p.el.className='content sz-'+sz;settings.iconSize=sz;api.saveCfg('settings',settings)}
+function setIconSize(sz){iconSize=sz;for(const p of panes){p.el.className='content sz-'+sz;if(p.v){vLayout(p);vRender(p,true)}}settings.iconSize=sz;api.saveCfg('settings',settings)} // new tile sizes: lay the rows out again
 
 // ═══ SORT (per-tab) ═══
 function doSort(){const t=ct();sortEnt(t);filterEnt(focusedPane());renderTB();sortPrefs[t.path]={sortBy:t.sortBy,sortAsc:t.sortAsc,groupBy:t.groupBy};api.saveCfg('sortprefs',sortPrefs)}
@@ -594,32 +593,17 @@ function renderSB(){const t=ct(),sb=document.getElementById('sidebar');const qui
     const rm=x.querySelector('.rm');if(rm){rm.setAttribute('role','button');rm.setAttribute('aria-label','Remove '+plainName(x.textContent))}
     x.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();x.click()}}})}
 
-// ═══ BUILD CONTENT — builds DOM once, then thumbs load into existing elements ═══
-function buildContent(pane){
-  pane=pane||focusedPane();const t=tabOfPane(pane),el=pane.el;if(!t)return;
-  const isFocused=(pane===focusedPane());
-  if(!t.filtered.length){el.innerHTML='<div class="empty"><div class="big">📂</div><div>This folder is empty</div></div>';pane.imgMap=new Map();if(isFocused)updStat();return}
-
-  // Group
-  let groups;
-  if(t.groupBy==='type'){groups={};for(const e of t.filtered){const c=fileCategory(e);if(!groups[c])groups[c]=[];groups[c].push(e)}}
-  else if(t.groupBy==='date'){groups={};for(const e of t.filtered){const d=e.modified||'Unknown';if(!groups[d])groups[d]=[];groups[d].push(e)}}
-  else groups={'':t.filtered};
-
-  let html='';
-  for(const[gn,items]of Object.entries(groups)){
-    if(gn)html+=`<div class="group-hdr">${escAttr(gn)}</div>`;
-    if(t.vm==='list'){
-      const ar=col=>t.sortBy===col?(t.sortAsc?'▲':'▼'):'';
-      html+=`<div class="lh"><span class="${t.sortBy==='name'?'sorted':''}" onclick="setSortCol('name')">Name ${ar('name')}</span><span class="${t.sortBy==='size'?'sorted':''}" onclick="setSortCol('size')">Size ${ar('size')}</span><span class="${t.sortBy==='type'?'sorted':''}" onclick="setSortCol('type')">Type ${ar('type')}</span><span class="${t.sortBy==='modified'?'sorted':''}" onclick="setSortCol('modified')">Modified ${ar('modified')}</span></div>`;
-    }
-    const isGrid=t.vm==='grid',isTile=t.vm==='tiles';
-    if(isGrid)html+='<div class="gv">';
-    if(isTile)html+='<div class="tv">';
-    const pi=panes.indexOf(pane);
-    for(const e of items){
+// ═══ BUILD CONTENT — a virtual list: only the rows on screen are built ═══
+// A folder of 10,000 files used to become 10,000 tiles (and as many accessibility nodes) at once.
+// Now the rows are laid out by arithmetic (windows/vlist.js) inside a spacer as tall as the whole
+// folder, and only the rows near the screen exist: drawing, the accessibility tree and every
+// selection change cost one screenful, whatever the folder's size. Anything that needs a tile
+// that may be off screen asks showItem() for it, which scrolls there first.
+function listHeaderHtml(t){const ar=col=>t.sortBy===col?(t.sortAsc?'▲':'▼'):'';return `<div class="lh"><span class="${t.sortBy==='name'?'sorted':''}" onclick="setSortCol('name')">Name ${ar('name')}</span><span class="${t.sortBy==='size'?'sorted':''}" onclick="setSortCol('size')">Size ${ar('size')}</span><span class="${t.sortBy==='type'?'sorted':''}" onclick="setSortCol('type')">Type ${ar('type')}</span><span class="${t.sortBy==='modified'?'sorted':''}" onclick="setSortCol('modified')">Modified ${ar('modified')}</span></div>`}
+function itemHtml(e,t,pi,idx){
       const sel=t.sel.has(e.name)?'sel':'';
-      const aria=`role="option" id="${itemId(pi,e.path)}" aria-label="${escAttr(e.name+', '+kindOf(e))}" aria-selected="${!!sel}"`, ck='<span class="ck" aria-hidden="true"></span>';
+      const aria=`role="option" id="${itemId(pi,e.path)}" aria-label="${escAttr(e.name+', '+kindOf(e))}" aria-selected="${!!sel}" aria-setsize="${t.filtered.length}" aria-posinset="${idx+1}"`, ck='<span class="ck" aria-hidden="true"></span>';
+      const isGrid=t.vm==='grid',isTile=t.vm==='tiles';let html='';
       // data-path / data-isdir drive the mouse-emulated internal drag and the delegated
       // click / dblclick / contextmenu / drop listeners in wirePane (no paths in inline handlers).
       // In search results, show the containing subfolder on hover (and in the Modified column).
@@ -639,25 +623,80 @@ function buildContent(pane){
         const tp=e.isDirectory?'Folder':e.isVideo?'Video':e.ext?(e.ext.toUpperCase()+' File'):'File';
         html+=`<div class="li ${sel}" ${data} ${aria}><div class="ln" aria-hidden="true">${ck}${imgTag}<span>${escAttr(e.name)}</span></div><span class="lm" aria-hidden="true">${e.isDirectory?'':fmt(e.size)}</span><span class="lm" aria-hidden="true">${escAttr(tp)}</span><span class="lm" aria-hidden="true">${escAttr(isResult?('📁 '+e.searchLoc):e.modified)}</span></div>`;
       }
-    }
-    if(isGrid)html+='</div>';
-    if(isTile)html+='</div>';
-  }
+    return html;
+}
+function buildContent(pane){
+  pane=pane||focusedPane();const t=tabOfPane(pane),el=pane.el;if(!t)return;
+  const isFocused=(pane===focusedPane());
+  if(!t.filtered.length){pane.v=null;el.innerHTML='<div class="empty"><div class="big">📂</div><div>This folder is empty</div></div>';pane.imgMap=new Map();if(isFocused)updStat();return}
+
+  // Group
+  let groups;
+  if(t.groupBy==='type'){groups={};for(const e of t.filtered){const c=fileCategory(e);if(!groups[c])groups[c]=[];groups[c].push(e)}}
+  else if(t.groupBy==='date'){groups={};for(const e of t.filtered){const d=e.modified||'Unknown';if(!groups[d])groups[d]=[];groups[d].push(e)}}
+  else groups={'':t.filtered};
+
   const prevScroll=el.scrollTop;
-  el.innerHTML=html;
+  pane.v={groups:Object.entries(groups),vm:t.vm,idx:new Map(t.filtered.map((e,i)=>[e,i])),range:null};
+  el.innerHTML='<div class="vwrap" role="none"></div>'; // layout only: the files stay the listbox's own options
   el.setAttribute('role','listbox');el.setAttribute('aria-multiselectable','true');el.setAttribute('aria-label','Files in '+(t.path.split('/').filter(Boolean).pop()||'/'));
-  // Build this pane's direct element reference map (no CSS selector ever used for thumb assignment)
-  pane.imgMap=new Map();
-  el.querySelectorAll('img[data-fpath]').forEach(imgEl=>{
-    const fpath=imgEl.getAttribute('data-fpath');
-    if(fpath) pane.imgMap.set(fpath,imgEl);
-  });
-  if(isFocused)updStat();
+  vLayout(pane);
   // Restore the saved scroll position only on a fresh navigation; during background
   // "load more" re-renders keep wherever the user has scrolled to.
   if(t._restoreScroll){ el.scrollTop=(t.scrollPos&&t.scrollPos[t.path])||0; t._restoreScroll=false; }
   else el.scrollTop=prevScroll;
-  observeThumbs(pane);
+  vRender(pane,true);
+  if(isFocused)updStat();
+}
+// Sizes: columns from the pane's width; row heights measured once on a hidden sample of this view.
+function vLayout(pane){
+  const t=tabOfPane(pane),el=pane.el,v=pane.v;if(!t||!v)return;
+  const W=Math.max(0,el.clientWidth-24); // .content has 12px padding each side
+  let cols=1,gap=0,colW=0;
+  if(v.vm==='grid'){const cell=parseFloat(getComputedStyle(el).getPropertyValue('--grid-cell'))||100;gap=4;cols=Math.max(1,Math.floor((W+gap)/(cell+gap)))}
+  else if(v.vm==='tiles'){gap=8;colW=230;cols=Math.max(1,Math.floor((W+gap)/(colW+gap)))}
+  const list=v.vm==='list',box=v.vm==='grid'?'gv':v.vm==='tiles'?'tv':'';
+  const probe=document.createElement('div');probe.className='vprobe';probe.setAttribute('aria-hidden','true');
+  probe.innerHTML='<div class="group-hdr">X</div>'+(list?listHeaderHtml(t):'')+`<div class="${box}">${itemHtml(t.filtered[0],t,-1,0)}</div>`;
+  el.appendChild(probe);
+  const outer=x=>{const r=x.getBoundingClientRect(),c=getComputedStyle(x);return r.height+parseFloat(c.marginTop||0)+parseFloat(c.marginBottom||0)};
+  const k=probe.children,itemH=k[list?2:1].getBoundingClientRect().height||(list?26:100);
+  const h={hdr:outer(k[0]),lh:list?outer(k[1]):0,row:itemH+gap};
+  probe.remove();
+  v.cols=cols;v.gap=gap;v.colW=colW;v.itemH=itemH;v.h=h;v.W=W;
+  v.rows=VList.buildRows(v.groups,cols,list,e=>v.idx.get(e));
+  v.lay=VList.layout(v.rows,h);v.range=null;
+  const wrap=el.querySelector('.vwrap');if(wrap)wrap.style.height=v.lay.total+'px';
+}
+// Draw the rows around the screen (one screenful above and below). Called on scroll: nothing
+// is redrawn while the drawn rows still cover the screen, or while a name is being edited.
+function vRender(pane,force){
+  const v=pane.v,el=pane.el,t=tabOfPane(pane);if(!v||!v.rows||!t)return;
+  const wrap=el.querySelector('.vwrap');if(!wrap)return;
+  if(!force&&el.querySelector('.rename-input'))return;
+  const y=el.scrollTop-12,vh=el.clientHeight||600;
+  const need=VList.rowRange(v.lay,v.h,v.rows,y,y+vh);
+  if(!force&&v.range&&need[0]>=v.range[0]&&need[1]<=v.range[1])return;
+  const [a,b]=VList.rowRange(v.lay,v.h,v.rows,y-vh,y+2*vh);v.range=[a,b];
+  const pi=panes.indexOf(pane),box=v.vm==='grid'?'gv':v.vm==='tiles'?'tv':'';let html='';
+  for(let r=a;r<=b;r++){const row=v.rows[r],top=v.lay.tops[r];
+    if(row.k==='hdr')html+=`<div class="vrow" role="none" style="top:${top}px"><div class="group-hdr">${escAttr(row.text)}</div></div>`;
+    else if(row.k==='lh')html+=`<div class="vrow" role="none" style="top:${top}px">${listHeaderHtml(t)}</div>`;
+    else html+=`<div class="vrow ${box}" role="none" style="top:${top}px${v.vm==='grid'?`;grid-template-columns:repeat(${v.cols},minmax(0,1fr))`:''}">${row.items.map((e,j)=>itemHtml(e,t,pi,row.idx[j])).join('')}</div>`}
+  wrap.innerHTML=html;
+  // Direct element references for the thumbnail pipeline (no CSS selector for thumb assignment)
+  pane.imgMap=new Map();
+  wrap.querySelectorAll('img[data-fpath]').forEach(imgEl=>{const fp=imgEl.getAttribute('data-fpath');if(fp)pane.imgMap.set(fp,imgEl)});
+  observeThumbs(pane);markCursor(pane);
+}
+// The tile for list item `idx`, drawn: scrolls so its row is on screen first.
+function showItem(pane,idx,block){
+  const v=pane.v,el=pane.el,t=tabOfPane(pane);if(!v||!v.rows||!t||!t.filtered[idx])return null;
+  const r=VList.rowOf(v.rows,idx);if(r<0)return null;
+  const top=v.lay.tops[r]+12,bot=top+v.itemH,st=el.scrollTop,vh=el.clientHeight;
+  if(block==='center')el.scrollTop=Math.max(0,top-(vh-v.itemH)/2);else if(top<st)el.scrollTop=top-12;else if(bot>st+vh)el.scrollTop=bot-vh+12;
+  vRender(pane);
+  return document.getElementById(itemId(panes.indexOf(pane),t.filtered[idx].path));
 }
 
 // ═══ THUMBNAIL PIPELINE — IntersectionObserver driven ═══
@@ -738,12 +777,7 @@ function sel(ev,name){
 }
 
 // Arrow-key navigation (Windows Explorer): move a selection cursor through the grid/list.
-function gridCols(pane){
-  const items=pane.el.querySelectorAll('.gi'); if(items.length<2)return 1;
-  const top=items[0].offsetTop; let c=0;
-  for(const it of items){ if(it.offsetTop===top)c++; else break; }
-  return Math.max(1,c);
-}
+function gridCols(pane){ return (pane.v&&pane.v.cols)||1; } // from the virtual list's layout
 // The keyboard cursor, outlined; the listbox points at it (aria-activedescendant).
 function markCursor(pane){pane=pane||focusedPane();const t=tabOfPane(pane);if(!t)return;const e=t.filtered[t.cursor];
   pane.el.querySelectorAll('.cur').forEach(x=>x.classList.remove('cur'));
@@ -768,8 +802,7 @@ function moveCursor(dir,extend,keep){
   else if(extend){ const a=(t.anchor!=null)?t.anchor:cur; const lo=Math.min(a,ni),hi=Math.max(a,ni); t.sel=new Set(t.filtered.slice(lo,hi+1).map(e=>e.name)); }
   else { t.sel=new Set([t.filtered[ni].name]); t.anchor=ni; }
   syncSelectionCSS(pane);
-  let el=null; pane.el.querySelectorAll('.gi,.li,.ti').forEach(x=>{ if(!el&&x.getAttribute('data-name')===t.filtered[ni].name)el=x; });
-  if(el)el.scrollIntoView({block:'nearest'});
+  showItem(pane,ni); markCursor(pane);
 }
 function openCursor(){ const t=ct(); if(!t)return; const e=t.filtered[t.cursor!=null?t.cursor:0]; if(e)openItem(e.path,e.isDirectory,e.isImage); }
 function syncSelectionCSS(pane){
@@ -852,7 +885,7 @@ async function renameTo(path,nn){let r=await api.smartRename(path,nn);
   return r}
 function startRename(name){
   const t=ct(); const e=t&&t.entries.find(x=>x.name===name); if(!e)return;
-  const pane=focusedPane(); let tile=null; pane.el.querySelectorAll('.gi,.li,.ti').forEach(x=>{ if(!tile&&x.getAttribute('data-name')===name)tile=x; });
+  const pane=focusedPane(), tile=showItem(pane,t.filtered.indexOf(e)); // drawn and on screen
   const label=tile&&tile.querySelector('.fn,.tname,.ln>span:last-child');
   if(!label){ // not on screen (a long folder): rename in a dialog instead
     fxDialog({title:'Rename',message:'New name for “'+name+'”',value:name,ok:'Rename'}).then(async nn=>{
@@ -1000,6 +1033,9 @@ function clearDropHi(){document.querySelectorAll('.gi.dov,.li.dov,.ti.dov').forE
 // Per-pane wiring: external drop, drag/rubber-band start, click (clear selection / swallow post-drag).
 function wirePane(pane){
   const el=pane.el;
+  // The virtual list: draw the rows near the screen as it scrolls; lay out again when the width changes.
+  el.addEventListener('scroll',()=>{if(!pane.vraf)pane.vraf=requestAnimationFrame(()=>{pane.vraf=0;vRender(pane)})},{passive:true});
+  new ResizeObserver(()=>{const v=pane.v;if(v&&Math.abs(Math.max(0,el.clientWidth-24)-v.W)>1){vLayout(pane);vRender(pane,true)}}).observe(el);
   // External drops (from Nemo/desktop): onto a folder tile → into that folder, else into this pane's folder.
   const dropTile=e=>e.target.closest('.gi[data-isdir="1"],.li[data-isdir="1"],.ti[data-isdir="1"]');
   el.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';dropTile(e)?.classList.add('dov')});
@@ -1047,12 +1083,12 @@ document.addEventListener('mousemove',e=>{
     rbEl.style.left=x+'px';rbEl.style.top=y+'px';rbEl.style.width=w+'px';rbEl.style.height=h+'px';
     const rect={left:x,top:y,right:x+w,bottom:y+h};
     const pane=panes[rbState.paneIdx],t=tabOfPane(pane);if(!t)return;t.sel=new Set();
-    pane.el.querySelectorAll('.gi,.li,.ti').forEach(el=>{
-      const r=el.getBoundingClientRect();
-      if(r.left<rect.right&&r.right>rect.left&&r.top<rect.bottom&&r.bottom>rect.top){const nm=el.getAttribute('data-name');if(nm)t.sel.add(nm);el.classList.add('sel');el.setAttribute('aria-selected','true');}
-      else {el.classList.remove('sel');el.setAttribute('aria-selected','false');}
-    });
-    updStat();
+    // From positions (windows/vlist.js), so items in rows not drawn count too.
+    const v=pane.v,wrap=pane.el.querySelector('.vwrap');
+    if(v&&v.rows&&wrap){const wr=wrap.getBoundingClientRect();
+      const geo={width:wr.width,cols:v.cols,colW:v.colW,gap:v.gap,itemH:v.itemH};
+      for(const it of VList.itemsInRect(v.rows,v.lay,v.h,geo,{x0:rect.left-wr.left,y0:rect.top-wr.top,x1:rect.right-wr.left,y1:rect.bottom-wr.top}))t.sel.add(it.name);}
+    syncSelectionCSS(pane);updStat();
   }
 });
 
@@ -1210,8 +1246,7 @@ function typeAhead(ch){
   if(!match) return;
   t.sel=new Set([match.name]);
   const pane=focusedPane(); syncSelectionCSS(pane);
-  let el=null; pane.el.querySelectorAll('.gi,.li,.ti').forEach(x=>{ if(!el&&x.getAttribute('data-name')===match.name) el=x; });
-  if(el) el.scrollIntoView({block:'nearest'});
+  showItem(pane,t.filtered.indexOf(match));
 }
 
 function showDebugLog(){
