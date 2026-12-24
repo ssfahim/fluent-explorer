@@ -19,6 +19,8 @@ Builds a folder's tiles once, then fills thumbnails into them as they scroll int
 
 - Start: `init()` `windows/explorer.html::init`
 - Tabs and panes `windows/explorer.html::TABS + PANES`; listing a folder `windows/explorer.html::loadDirInto`
+- Accessibility: every control named in plain text (`aria-label`), files are `role=option` named "<name>, <kind>" (`windows/explorer.html::kindOf`) in a `listbox` "Files in <folder>", `aria-selected` kept by `windows/explorer.html::syncSelectionCSS` (and the rubber band); `app/main.js::setAccessibilitySupportEnabled` and `ACCESSIBILITY_ENABLED` put it on AT-SPI; the launcher's `exec -a` names the app "Fluent Explorer"
+- Picking without held keys: Select mode and item check boxes (`windows/explorer.html::toggleSelMode`), select commands (`windows/explorer.html::selectBy`, toolbar ▾ and right-click), Ctrl+arrows / Ctrl+Space (`windows/explorer.html::toggleAtCursor`), the type filter `windows/explorer.html::typeFilter`
 - New folder `windows/explorer.html::newFolder` (via `app/main.js::fs:newFolder`, first free "New folder (n)" on disk) then in-place rename `windows/explorer.html::startRename`; names are checked by `app/main.js::badName` (no `/`, `..`)
 - Dialogs: `windows/dialog.js::fxDialog` (in the page, role=dialog; Electron has no `prompt()`); empty-space menu `windows/explorer.html::showBgCtx`
 - Address bar with the folder arrows `windows/explorer.html::renderABar`

@@ -1,6 +1,9 @@
 // Bigger libuv threadpool → many fs.stat() calls run in parallel instead of 4-at-a-time.
 // This is the single biggest win for browsing slow SMB/network folders (stat = network round-trip).
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '64';
+// Join the desktop's accessibility bus (AT-SPI) from the start, as if a screen reader were on:
+// Chromium otherwise only does when one is, so agents and voice control would see a bare window.
+process.env.ACCESSIBILITY_ENABLED = process.env.ACCESSIBILITY_ENABLED || '1';
 
 const { app, BrowserWindow, ipcMain, shell, dialog, protocol, net, nativeImage, clipboard, Menu, crashReporter, screen } = require('electron');
 
@@ -13,6 +16,8 @@ const ROOT = require('path').join(__dirname, '..');
 // (`npm start`) keeps its own folder and lock, so it never hands off to the installed one.
 if (ROOT === require('path').join(require('os').homedir(), '.local/share/win-explorer'))
   app.setPath('userData', require('path').join(app.getPath('appData'), 'Electron'));
+// The name screen readers, voice control and agents see (AT-SPI): "Fluent Explorer".
+app.setName('Fluent Explorer');
 
 // Capture native crashes (renderer/GPU/utility) as local minidumps. NOTE: a Linux OOM-killer
 // SIGKILL of the whole process is uncatchable and produces no dump — that's why "force-quit, no
@@ -496,6 +501,9 @@ app.whenReady().then(() => {
   // its own shortcuts from the renderer; the only menu-provided one we want (refresh) is handled
   // via guardReload → 'fx:refresh'.
   Menu.setApplicationMenu(null);
+  // Always build the accessibility tree (roles and names of every control and file), not only
+  // when Chromium happens to notice a screen reader: agents and voice control read it too.
+  app.setAccessibilitySupportEnabled(true);
   // Register protocol to serve local files — more reliable than file:// which gets blocked by CSP
   protocol.registerFileProtocol('localthumb', (request, callback) => {
     // URL format: localthumb://FILEPATH

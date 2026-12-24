@@ -8,6 +8,14 @@
 
 Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.30.0 — Accessibility names; picking without held keys
+
+- [ ] `FX_A11Y=1 bash _tools/harness/harness.sh start`, then `harness.sh a11y`: app "Fluent Explorer", window "Fluent Explorer - <folder>", list "Files in <folder>" with items "<name>, <kind>", every button and drop-down named, no emoji in names, none unnamed. Selecting shows SELECTED. `a11y --do 'New folder'` makes a folder.
+- [ ] ☑ Select: check boxes on every item; plain clicks pick scattered items. Without Select mode, a click on an item's check box adds just that one.
+- [ ] ▾ menu and right-click: Select all / none / Invert / all pictures / videos / documents. Ctrl+arrows move the dotted cursor without changing the selection; Ctrl+Space picks.
+- [ ] Type filter (next to search): only that kind shows; Ctrl+A picks exactly those.
+- [ ] Delete, Clear history, paste/connect errors, Properties, Open with: dialogs inside the window.
+
 ## v1.29.0 — The Stage in the wallpaper window
 
 - [ ] ⊕ on saved pictures (anywhere in the list) puts them on the Stage (marked ✓ and outlined, left where they are); dragging a picture onto the Stage does the same; × on the Stage takes one off; Clear empties it.

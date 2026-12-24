@@ -3,7 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' localthumb:; img-src 'self' localthumb: data: localthumb:;">
-<title>WinExplorer</title>
+<title>Fluent Explorer</title>
+<style>
+/* Item check boxes: on hover, on selected items, and always in Select mode. A plain click on one
+   toggles that item only (no key held), so people and agents can pick scattered items. */
+.ck{display:inline-block;opacity:0;width:18px;height:18px;border:2px solid var(--t2);border-radius:4px;background:var(--sf);box-sizing:border-box;flex:none;cursor:pointer;line-height:14px;text-align:center;font-size:12px;color:#fff}
+.gi .ck,.ti .ck{position:absolute;top:6px;left:6px;z-index:1}.ti{position:relative}.li .ck{margin-right:6px}
+.gi:hover .ck,.ti:hover .ck,.li:hover .ck,.sel .ck,.selmode .ck{opacity:1}
+.sel .ck{background:var(--ac);border-color:var(--ac)}.sel .ck::after{content:'✓'}
+.cur{outline:2px dotted var(--ac);outline-offset:1px}
+#typeFilter{height:28px;margin-left:6px;border:1px solid var(--ibd);border-radius:4px;background:var(--ib);font-size:12px}
+.tb.a{background:var(--abg)}
+</style>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{--bg:#f3f3f3;--sf:#fff;--sb:#f9f9f9;--tb:#fbfbfb;--bd:#e5e5e5;--tx:#1a1a1a;--t2:#555;--t3:#888;--ac:#0078d4;--abg:#cde4f7;--abd:#90c0e8;--hv:#f0f4f8;--h2:#e8e8e8;--cr:#e81123;--tbg:#e8e8e8;--ctx:#fff;--cs:rgba(0,0,0,.15);--ib:#fff;--ibd:#d1d1d1}
@@ -57,7 +68,7 @@ select{font-family:inherit;color:var(--tx);background:var(--ib);border:1px solid
 .group-hdr{font-size:12px;font-weight:600;color:var(--t3);padding:8px 4px 4px;border-bottom:1px solid var(--bd);margin:8px 0 4px;text-transform:uppercase;letter-spacing:.3px}
 /* GRID — icon sizes via CSS vars */
 .gv{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--grid-cell),1fr));gap:4px}
-.gi{padding:8px;border-radius:6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;border:1px solid transparent;text-align:center}.gi:hover{background:var(--hv)}
+.gi{position:relative;padding:8px;border-radius:6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;border:1px solid transparent;text-align:center}.gi:hover{background:var(--hv)}
 .gi.sel{background:var(--abg);border-color:var(--abd)}
 .gi.dov{border-color:var(--ac);background:var(--abg)}
 .gi .th{width:var(--thumb-size);height:var(--thumb-size);border-radius:4px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:transparent;position:relative}
@@ -109,20 +120,44 @@ body.fs .titlebar{display:none}
 </head>
 <body>
 <div id="app">
-  <div class="titlebar"><div class="tl"><span>📁</span><span id="ttl">File Explorer</span></div><div class="wb"><button onclick="api.winMin()">─</button><button onclick="api.winMax()">□</button><button class="cl" onclick="doClose()">✕</button></div></div>
-  <div class="tabbar" id="tabbar"></div>
-  <div class="toolbar" id="toolbar"></div>
+  <div class="titlebar"><div class="tl"><span aria-hidden="true">📁</span><span id="ttl">File Explorer</span></div><div class="wb"><button onclick="api.winMin()" aria-label="Minimize" title="Minimize">─</button><button onclick="api.winMax()" aria-label="Maximize" title="Maximize">□</button><button class="cl" onclick="doClose()" aria-label="Close" title="Close">✕</button></div></div>
+  <div class="tabbar" id="tabbar" role="tablist" aria-label="Tabs"></div>
+  <div class="toolbar" id="toolbar" role="toolbar" aria-label="Main toolbar"></div>
   <div class="abar" id="abar"></div>
-  <div class="body"><div class="sidebar" id="sidebar"></div><div class="panes" id="panes"></div></div>
-  <div class="statusbar"><span id="status"></span><span style="margin-left:auto;display:flex;gap:12px" id="resmon"></span></div>
+  <div class="body"><nav class="sidebar" id="sidebar" aria-label="Places"></nav><div class="panes" id="panes"></div></div>
+  <div class="statusbar"><span id="status" role="status" aria-live="polite"></span><span style="margin-left:auto;display:flex;gap:12px" id="resmon"></span></div>
 </div>
-<div class="ctx" id="ctx" style="display:none"></div>
+<div class="ctx" id="ctx" role="menu" aria-label="Actions" style="display:none"></div>
 <div id="modals"></div>
 <div id="rubberband"></div>
 
 <script src="dialog.js"></script>
 <script src="wallpaper-ui.js"></script>
 <script>
+// ── Accessibility names ──
+// Every control has a plain-text name (no emoji) and every file a role, an id and "<name>, <kind>",
+// so screen readers, voice control and agents (through AT-SPI) find them without pictures.
+const KIND_EXT={jpg:'JPEG image',jpeg:'JPEG image',png:'PNG image',gif:'GIF image',webp:'WebP image',bmp:'BMP image',svg:'SVG image',heic:'HEIC image',avif:'AVIF image',tiff:'TIFF image',ico:'icon',
+  mp4:'MP4 video',mkv:'MKV video',webm:'WebM video',mov:'MOV video',avi:'AVI video',m4v:'M4V video',pdf:'PDF document',txt:'text document',md:'Markdown document',doc:'Word document',docx:'Word document',odt:'document',
+  rtf:'document',xls:'spreadsheet',xlsx:'spreadsheet',ods:'spreadsheet',csv:'CSV file',ppt:'presentation',pptx:'presentation',odp:'presentation',epub:'e-book',zip:'ZIP archive'};
+function kindOf(e){if(e.isDirectory)return 'folder';const x=(e.ext||'').toLowerCase();return KIND_EXT[x]||(e.isImage?'image':e.isVideo?'video':x?x.toUpperCase()+' file':'file')}
+const plainName=s=>String(s||'').replace(/✕/g,'').replace(/^[^\p{L}\p{N}]+/u,'').trim();
+const itemId=(pi,name)=>'item-'+pi+'-'+encodeURIComponent(name).replace(/[!'()*~.]/g,c=>'%'+c.charCodeAt(0).toString(16));
+const DOC_RE=/\.(pdf|txt|md|doc|docx|odt|rtf|xls|xlsx|ods|csv|ppt|pptx|odp|epub)$/i;
+const isDoc=e=>!e.isDirectory&&DOC_RE.test(e.name);
+// SELECT COMMANDS: no key has to be held (agents and voice can't hold one while clicking).
+function selectBy(what){const t=ct();if(!t)return;const F=t.filtered;
+  if(what==='all')t.sel=new Set(F.map(e=>e.name));
+  else if(what==='none')t.sel=new Set();
+  else if(what==='invert')t.sel=new Set(F.filter(e=>!t.sel.has(e.name)).map(e=>e.name));
+  else{const ok=what==='pictures'?(e=>e.isImage):what==='videos'?(e=>e.isVideo):(e=>isDoc(e));t.sel=new Set(F.filter(ok).map(e=>e.name))}
+  syncSelectionCSS(focusedPane());}
+const SELECT_ITEMS=()=>[['Select all',()=>selectBy('all')],['Select none',()=>selectBy('none')],['Invert selection',()=>selectBy('invert')],'-',
+  ['Select all pictures',()=>selectBy('pictures')],['Select all videos',()=>selectBy('videos')],['Select all documents',()=>selectBy('documents')]];
+function showSelectMenu(btn){const b=btn.getBoundingClientRect(),m=fillCtx(SELECT_ITEMS().map(x=>x==='-'?x:[x[0],()=>{hideCtx();x[1]()}]));m.style.left=Math.min(b.left,innerWidth-230)+'px';m.style.top=b.bottom+2+'px'}
+// Select mode: a check box on every item; a plain click toggles that item only.
+let selMode=false;
+function toggleSelMode(){selMode=!selMode;document.body.classList.toggle('selmode',selMode);renderTB()}
 function natCmp(a,b){return a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'})}
 
 let tabs=[],qp={},bm={favourites:[],bookmarks:[]},settings={theme:'light'},sortPrefs={},netLoc={locations:[]},tc=0;
@@ -242,7 +277,7 @@ addEventListener('pagehide',function(){try{api.sessionSaveSync&&api.sessionSaveS
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')saveSession();});
 
 async function clearSession(){
-  if(!confirm('Clear session history and start fresh?\nAll tabs will close and Home will open.'))return;
+  if(!await fxDialog({title:'Clear history?',message:'All tabs will close and Home will open.',ok:'Clear history'}))return;
   await api.sessionSave(null);
   for(const p of panes){if(p.io)p.io.disconnect();p.wrap.remove();}
   tabs=[];tc=0;panes=[];focusedPaneIdx=0;splitOn=false;
@@ -284,9 +319,9 @@ function renderTabs(){
   for(const t of tabs){
     const n=t.path.split('/').filter(Boolean).pop()||'/';
     const cls='tab'+(t.id===fId?' a':'')+(t.id===oId?' other':'');
-    h+=`<div class="${cls}" onclick="switchTab(${t.id})" title="${escAttr(t.path)}"><span class="tn">${escAttr(n)}</span>${tabs.length>minTabs?`<span class="tc" onclick="event.stopPropagation();closeTab(${t.id})">✕</span>`:''}</div>`;
+    h+=`<div class="${cls}" role="tab" aria-selected="${t.id===fId}" aria-label="${escAttr(n)}" onclick="switchTab(${t.id})" title="${escAttr(t.path)}"><span class="tn">${escAttr(n)}</span>${tabs.length>minTabs?`<span class="tc" role="button" aria-label="Close tab ${escAttr(n)}" onclick="event.stopPropagation();closeTab(${t.id})">✕</span>`:''}</div>`;
   }
-  h+=`<button class="tadd" onclick="addTab(ct().path)">+</button>`;
+  h+=`<button class="tadd" onclick="addTab(ct().path)" aria-label="New tab" title="New tab (Ctrl+T)">+</button>`;
   b.innerHTML=h;
 }
 
@@ -348,29 +383,31 @@ function renderTB(){
   const t=ct()||{vm:'grid',sortBy:'name',sortAsc:true,groupBy:'none'};
   const ar=t.sortAsc?'▲':'▼';
   document.getElementById('toolbar').innerHTML=`
-    <button class="tb" onclick="newFolder()">📁 New</button><div class="sp"></div>
-    <button class="tb" onclick="cutSel()">✂️</button><button class="tb" onclick="copySel()">📋</button><button class="tb" onclick="pasteHere()">📄 Paste</button>
-    <button class="tb" onclick="renameSel()">✏️</button><button class="tb" onclick="deleteSel()">🗑️</button><div class="sp"></div>
-    <button class="tb" onclick="api.openTerminal(ct().path)">🖥️</button>
-    <button class="tb" onclick="openPhotosGallery()">🖼️ Photos</button>
-    <button class="tb" onclick="Wall.recent()" title="Your wallpaper now, recent ones, or a new one">🌄 Wallpapers</button>
-    <button class="tb${splitOn?' a':''}" onclick="toggleSplit()" title="Split view (two panes side by side)">⊟⊟ Split</button><div style="flex:1"></div>
-    <select onchange="setIconSize(this.value)" title="Icon size">
+    <button class="tb" onclick="newFolder()" aria-label="New folder" title="New folder (Ctrl+Shift+N)">📁 New</button><div class="sp"></div>
+    <button class="tb" onclick="cutSel()" aria-label="Cut" title="Cut (Ctrl+X)">✂️</button><button class="tb" onclick="copySel()" aria-label="Copy" title="Copy (Ctrl+C)">📋</button><button class="tb" onclick="pasteHere()" aria-label="Paste" title="Paste (Ctrl+V)">📄 Paste</button>
+    <button class="tb" onclick="renameSel()" aria-label="Rename" title="Rename (F2)">✏️</button><button class="tb" onclick="deleteSel()" aria-label="Delete" title="Move to Trash (Delete)">🗑️</button><div class="sp"></div>
+    <button class="tb${selMode?' a':''}" onclick="toggleSelMode()" aria-label="Select mode" aria-pressed="${selMode}" title="Select mode: check boxes on every item, a click picks or unpicks one">☑ Select</button>
+    <button class="tb" onclick="showSelectMenu(this)" aria-label="Select menu" aria-haspopup="menu" title="Select all, none, invert, or all pictures / videos / documents">▾</button><div class="sp"></div>
+    <button class="tb" onclick="api.openTerminal(ct().path)" aria-label="Open terminal here" title="Open a terminal here">🖥️</button>
+    <button class="tb" onclick="openPhotosGallery()" aria-label="Photos" title="Open this folder in Photos">🖼️ Photos</button>
+    <button class="tb" onclick="Wall.recent()" aria-label="Wallpapers" title="Your wallpaper now, recent ones, or a new one">🌄 Wallpapers</button>
+    <button class="tb${splitOn?' a':''}" onclick="toggleSplit()" aria-label="Split view" aria-pressed="${splitOn}" title="Split view (two panes side by side)">⊟⊟ Split</button><div style="flex:1"></div>
+    <select id="icon-size" aria-label="Icon size" onchange="setIconSize(this.value)" title="Icon size">
       <option value="sm"${iconSize==='sm'?' selected':''}>Small</option>
       <option value="md"${iconSize==='md'?' selected':''}>Medium</option>
       <option value="lg"${iconSize==='lg'?' selected':''}>Large</option>
       <option value="xl"${iconSize==='xl'?' selected':''}>Extra Large</option>
     </select>
     <div class="sp"></div>
-    <select onchange="ct().sortBy=this.value;doSort()"><option value="name"${t.sortBy==='name'?' selected':''}>Name</option><option value="modified"${t.sortBy==='modified'?' selected':''}>Date Modified</option><option value="created"${t.sortBy==='created'?' selected':''}>Date Created</option><option value="size"${t.sortBy==='size'?' selected':''}>Size</option><option value="type"${t.sortBy==='type'?' selected':''}>Type</option><option value="ext"${t.sortBy==='ext'?' selected':''}>Extension</option></select>
-    <button class="tb" onclick="ct().sortAsc=!ct().sortAsc;doSort()">${ar}</button>
-    <select onchange="ct().groupBy=this.value;doSort()"><option value="none"${t.groupBy==='none'?' selected':''}>No group</option><option value="type"${t.groupBy==='type'?' selected':''}>Group: Type</option><option value="date"${t.groupBy==='date'?' selected':''}>Group: Date</option></select>
+    <select id="sort-by" aria-label="Sort by" title="Sort by" onchange="ct().sortBy=this.value;doSort()"><option value="name"${t.sortBy==='name'?' selected':''}>Name</option><option value="modified"${t.sortBy==='modified'?' selected':''}>Date Modified</option><option value="created"${t.sortBy==='created'?' selected':''}>Date Created</option><option value="size"${t.sortBy==='size'?' selected':''}>Size</option><option value="type"${t.sortBy==='type'?' selected':''}>Type</option><option value="ext"${t.sortBy==='ext'?' selected':''}>Extension</option></select>
+    <button class="tb" onclick="ct().sortAsc=!ct().sortAsc;doSort()" aria-label="${t.sortAsc?'Sort descending':'Sort ascending'}" title="${t.sortAsc?'Ascending: click for descending':'Descending: click for ascending'}">${ar}</button>
+    <select id="group-by" aria-label="Group by" title="Group by" onchange="ct().groupBy=this.value;doSort()"><option value="none"${t.groupBy==='none'?' selected':''}>No group</option><option value="type"${t.groupBy==='type'?' selected':''}>Group: Type</option><option value="date"${t.groupBy==='date'?' selected':''}>Group: Date</option></select>
     <div class="sp"></div>
-    <div class="vt"><button class="${t.vm==='grid'?'a':''}" onclick="setVM('grid')">⊞</button><button class="${t.vm==='list'?'a':''}" onclick="setVM('list')">☰</button><button class="${t.vm==='tiles'?'a':''}" onclick="setVM('tiles')">⊟</button></div>
+    <div class="vt" role="group" aria-label="View"><button class="${t.vm==='grid'?'a':''}" onclick="setVM('grid')" aria-label="Icons view" aria-pressed="${t.vm==='grid'}" title="Icons">⊞</button><button class="${t.vm==='list'?'a':''}" onclick="setVM('list')" aria-label="Details view" aria-pressed="${t.vm==='list'}" title="Details">☰</button><button class="${t.vm==='tiles'?'a':''}" onclick="setVM('tiles')" aria-label="Tiles view" aria-pressed="${t.vm==='tiles'}" title="Tiles">⊟</button></div>
     <div class="sp"></div>
-    <button class="tb" onclick="clearSession()" title="Clear history & fresh start">🧹</button>
-    <button class="tb" onclick="toggleCacheFolder()" title="Toggle persistent thumb cache for this folder">${isFolderCached()?'📌 Cached':'📌 Cache'}</button>
-    <button class="tb" onclick="toggleTheme()">${settings.theme==='dark'?'☀️':'🌙'}</button>`;
+    <button class="tb" onclick="clearSession()" aria-label="Clear history" title="Clear history & fresh start">🧹</button>
+    <button class="tb" onclick="toggleCacheFolder()" aria-label="${isFolderCached()?'Stop caching this folder':'Cache this folder'}" title="Toggle persistent thumb cache for this folder">${isFolderCached()?'📌 Cached':'📌 Cache'}</button>
+    <button class="tb" onclick="toggleTheme()" aria-label="${settings.theme==='dark'?'Light theme':'Dark theme'}" title="Theme">${settings.theme==='dark'?'☀️':'🌙'}</button>`;
 }
 function isFolderCached(){return memory.cachedFolders&&memory.cachedFolders.includes(ct()?.path)}
 async function toggleCacheFolder(){
@@ -395,10 +432,13 @@ function sortEnt(t){t=t||ct();const sb=t.sortBy,asc=t.sortAsc;t.entries.sort((a,
 function filterEnt(pane){
   pane=pane||focusedPane();const t=tabOfPane(pane);if(!t)return;
   const q=(t.search||'').toLowerCase();
-  if(!q){ t.filtered=[...t.entries]; buildContent(pane); return; }
+  // The type filter (All / Pictures / Videos / Documents, next to search): only that kind shows,
+  // so Ctrl+A picks exactly those.
+  const tf=t.typeFilter||'all',keep=tf==='all'?()=>true:e=>tf==='pictures'?e.isImage:tf==='videos'?e.isVideo:isDoc(e);
+  if(!q){ t.filtered=t.entries.filter(keep); buildContent(pane); return; }
   // Instant: current-folder matches. Then append the streamed subfolder results (deduped by path).
-  const local=t.entries.filter(e=>e.name.toLowerCase().includes(q));
-  t.filtered = t.searchResults.length ? local.concat(t.searchResults) : local;
+  const local=t.entries.filter(e=>e.name.toLowerCase().includes(q)&&keep(e));
+  t.filtered = t.searchResults.length ? local.concat(t.searchResults.filter(keep)) : local;
   buildContent(pane);
 }
 
@@ -527,7 +567,7 @@ async function refreshAllPanes(){
 if(window.api&&window.api.onRefresh) window.api.onRefresh(refreshAllPanes);
 
 // Each › after a folder opens a menu of the folders inside it, like Windows' address bar.
-function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);const sep=d=>`<span class="psep" data-dir="${escAttr(d)}" title="Folders in ${escAttr(d.split('/').pop()||'/')}">›</span>`;let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){ph+=sep(acc||'/');acc+='/'+parts[i];ph+=`<span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}ph+=sep(acc||'/');document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)">🔍</span><input id="searchBox" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div>`}
+function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);const sep=d=>`<span class="psep" data-dir="${escAttr(d)}" title="Folders in ${escAttr(d.split('/').pop()||'/')}">›</span>`;let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){ph+=sep(acc||'/');acc+='/'+parts[i];ph+=`<span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}ph+=sep(acc||'/');document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" aria-label="Back" title="Back (Alt+Left)" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" aria-label="Forward" title="Forward (Alt+Right)" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" aria-label="Up" title="Up (Alt+Up)" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" role="group" aria-label="Current folder: ${escAttr(t.path)}" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)">🔍</span><input id="searchBox" aria-label="Search" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div><select id="typeFilter" aria-label="Show" title="Show only pictures, videos or documents (Ctrl+A then selects just those)" onchange="ct().typeFilter=this.value;ct().sel=new Set();filterEnt(focusedPane())">${[['all','All'],['pictures','Pictures'],['videos','Videos'],['documents','Documents']].map(([v,l])=>`<option value="${v}"${(t.typeFilter||'all')===v?' selected':''}>${l}</option>`).join('')}</select>`}
 // Enter = search subfolders now (skip the debounce); Escape = clear the search and return to the folder.
 function searchKey(e){
   e.stopPropagation();
@@ -549,7 +589,10 @@ function editAddress(){
   inp.addEventListener('blur',()=>{ setTimeout(()=>{ if(document.getElementById('addrInput'))renderABar(); }, 120); });
 }
 
-function renderSB(){const t=ct(),sb=document.getElementById('sidebar');const quick=[{n:'Home',i:'🏠',p:qp.home},{n:'Desktop',i:'🖥️',p:qp.desktop},{n:'Documents',i:'📄',p:qp.documents},{n:'Downloads',i:'⬇️',p:qp.downloads},{n:'Music',i:'🎵',p:qp.music},{n:'Pictures',i:'🖼️',p:qp.pictures},{n:'Videos',i:'🎬',p:qp.videos},{n:'Trash',i:'🗑️',p:qp.trash}];let h='<div class="st">Quick Access</div>';for(const q of quick)h+=`<div class="si${t.path===q.p?' a':''}" data-path="${escAttr(q.p)}"><span class="ico">${q.i}</span>${q.n}</div>`;h+='<div class="st">Favourites <button onclick="addFav()">+</button></div>';for(let i=0;i<bm.favourites.length;i++){const f=bm.favourites[i],n=f.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===f?' a':''}" data-path="${escAttr(f)}"><span class="ico">⭐</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmFav(${i})">✕</span></div>`}h+='<div class="st">Bookmarks <button onclick="addBm()">+</button></div>';for(let i=0;i<bm.bookmarks.length;i++){const b2=bm.bookmarks[i],n=b2.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===b2?' a':''}" data-path="${escAttr(b2)}"><span class="ico">🔖</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmBmk(${i})">✕</span></div>`}h+='<div class="st">Network <button onclick="showNetDlg()">+</button></div>';for(let i=0;i<netLoc.locations.length;i++){const nl=netLoc.locations[i];h+=`<div class="si" onclick="mountNet(${i})"><span class="ico">🌐</span>${escAttr(nl.name||nl.host)}<span class="rm" onclick="event.stopPropagation();rmNet(${i})">✕</span></div>`}h+='<div class="st" style="margin-top:8px">System</div>';h+=`<div class="si" data-path="/"><span class="ico">💻</span>Root (/)</div>`;sb.innerHTML=h}
+function renderSB(){const t=ct(),sb=document.getElementById('sidebar');const quick=[{n:'Home',i:'🏠',p:qp.home},{n:'Desktop',i:'🖥️',p:qp.desktop},{n:'Documents',i:'📄',p:qp.documents},{n:'Downloads',i:'⬇️',p:qp.downloads},{n:'Music',i:'🎵',p:qp.music},{n:'Pictures',i:'🖼️',p:qp.pictures},{n:'Videos',i:'🎬',p:qp.videos},{n:'Trash',i:'🗑️',p:qp.trash}];let h='<div class="st">Quick Access</div>';for(const q of quick)h+=`<div class="si${t.path===q.p?' a':''}" data-path="${escAttr(q.p)}"><span class="ico">${q.i}</span>${q.n}</div>`;h+='<div class="st">Favourites <button onclick="addFav()" aria-label="Add this folder to Favourites" title="Add this folder to Favourites">+</button></div>';for(let i=0;i<bm.favourites.length;i++){const f=bm.favourites[i],n=f.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===f?' a':''}" data-path="${escAttr(f)}"><span class="ico">⭐</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmFav(${i})">✕</span></div>`}h+='<div class="st">Bookmarks <button onclick="addBm()" aria-label="Bookmark this folder" title="Bookmark this folder">+</button></div>';for(let i=0;i<bm.bookmarks.length;i++){const b2=bm.bookmarks[i],n=b2.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===b2?' a':''}" data-path="${escAttr(b2)}"><span class="ico">🔖</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmBmk(${i})">✕</span></div>`}h+='<div class="st">Network <button onclick="showNetDlg()" aria-label="Add a network location" title="Add a network location">+</button></div>';for(let i=0;i<netLoc.locations.length;i++){const nl=netLoc.locations[i];h+=`<div class="si" onclick="mountNet(${i})"><span class="ico">🌐</span>${escAttr(nl.name||nl.host)}<span class="rm" onclick="event.stopPropagation();rmNet(${i})">✕</span></div>`}h+='<div class="st" style="margin-top:8px">System</div>';h+=`<div class="si" data-path="/"><span class="ico">💻</span>Root (/)</div>`;sb.innerHTML=h;
+  sb.querySelectorAll('.si').forEach(x=>{x.setAttribute('role','link');x.tabIndex=0;x.setAttribute('aria-label',plainName(x.textContent));x.querySelector('.ico')?.setAttribute('aria-hidden','true');
+    const rm=x.querySelector('.rm');if(rm){rm.setAttribute('role','button');rm.setAttribute('aria-label','Remove '+plainName(x.textContent))}
+    x.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();x.click()}}})}
 
 // ═══ BUILD CONTENT — builds DOM once, then thumbs load into existing elements ═══
 function buildContent(pane){
@@ -573,8 +616,10 @@ function buildContent(pane){
     const isGrid=t.vm==='grid',isTile=t.vm==='tiles';
     if(isGrid)html+='<div class="gv">';
     if(isTile)html+='<div class="tv">';
+    const pi=panes.indexOf(pane);
     for(const e of items){
       const sel=t.sel.has(e.name)?'sel':'';
+      const aria=`role="option" id="${itemId(pi,e.name)}" aria-label="${escAttr(e.name+', '+kindOf(e))}" aria-selected="${!!sel}"`, ck='<span class="ck" aria-hidden="true"></span>';
       // data-path / data-isdir drive the mouse-emulated internal drag and the delegated
       // click / dblclick / contextmenu / drop listeners in wirePane (no paths in inline handlers).
       // In search results, show the containing subfolder on hover (and in the Modified column).
@@ -587,12 +632,12 @@ function buildContent(pane){
       const imgTag=hasThumb?`<img data-fpath="${escAttr(e.path)}" decoding="async" src="${escAttr(cachedUrl||'')}">`:`<span class="fi">${ico(e)}</span>`;
 
       if(isGrid){
-        html+=`<div class="gi ${sel}" ${data}><div class="th">${imgTag}${e.isVideo?'<span class="vbadge">▶</span>':''}</div><div class="fn">${escAttr(e.name)}</div></div>`;
+        html+=`<div class="gi ${sel}" ${data} ${aria}>${ck}<div class="th">${imgTag}${e.isVideo?'<span class="vbadge">▶</span>':''}</div><div class="fn">${escAttr(e.name)}</div></div>`;
       } else if(isTile){
-        html+=`<div class="ti ${sel}" ${data}><div class="th">${imgTag}</div><div class="tinfo"><div class="tname">${escAttr(e.name)}</div><div class="tmeta">${e.isDirectory?'Folder':fmt(e.size)}</div><div class="tdate">${escAttr(e.modified)}</div></div></div>`;
+        html+=`<div class="ti ${sel}" ${data} ${aria}>${ck}<div class="th">${imgTag}</div><div class="tinfo"><div class="tname">${escAttr(e.name)}</div><div class="tmeta">${e.isDirectory?'Folder':fmt(e.size)}</div><div class="tdate">${escAttr(e.modified)}</div></div></div>`;
       } else {
         const tp=e.isDirectory?'Folder':e.isVideo?'Video':e.ext?(e.ext.toUpperCase()+' File'):'File';
-        html+=`<div class="li ${sel}" ${data}><div class="ln">${imgTag}<span>${escAttr(e.name)}</span></div><span class="lm">${e.isDirectory?'':fmt(e.size)}</span><span class="lm">${escAttr(tp)}</span><span class="lm">${escAttr(isResult?('📁 '+e.searchLoc):e.modified)}</span></div>`;
+        html+=`<div class="li ${sel}" ${data} ${aria}><div class="ln">${ck}${imgTag}<span>${escAttr(e.name)}</span></div><span class="lm">${e.isDirectory?'':fmt(e.size)}</span><span class="lm">${escAttr(tp)}</span><span class="lm">${escAttr(isResult?('📁 '+e.searchLoc):e.modified)}</span></div>`;
       }
     }
     if(isGrid)html+='</div>';
@@ -600,6 +645,7 @@ function buildContent(pane){
   }
   const prevScroll=el.scrollTop;
   el.innerHTML=html;
+  el.setAttribute('role','listbox');el.setAttribute('aria-multiselectable','true');el.setAttribute('aria-label','Files in '+(t.path.split('/').filter(Boolean).pop()||'/'));
   // Build this pane's direct element reference map (no CSS selector ever used for thumb assignment)
   pane.imgMap=new Map();
   el.querySelectorAll('img[data-fpath]').forEach(imgEl=>{
@@ -683,7 +729,8 @@ function sel(ev,name){
   const pane=focusedPane(),t=tabOfPane(pane);if(!t)return;
   const idx=t.filtered.findIndex(e=>e.name===name);
   if(window.Wall&&Wall.picking()&&t.filtered[idx]&&t.filtered[idx].isImage){Wall.pick(t.filtered[idx].path);return} // the second wallpaper picture
-  if(ev.ctrlKey){t.sel.has(name)?t.sel.delete(name):t.sel.add(name); t.cursor=idx; t.anchor=idx;}
+  const toggle=ev.ctrlKey||selMode||!!(ev.target&&ev.target.closest&&ev.target.closest('.ck'));
+  if(toggle){t.sel.has(name)?t.sel.delete(name):t.sel.add(name); t.cursor=idx; t.anchor=idx;}
   else if(ev.shiftKey){const names=t.filtered.map(e=>e.name),last=[...t.sel].pop();if(last){const a=names.indexOf(last),b=names.indexOf(name),[lo,hi]=a<b?[a,b]:[b,a];for(let i=lo;i<=hi;i++)t.sel.add(names[i])}else t.sel.add(name); t.cursor=idx;}
   else { t.sel=new Set([name]); t.cursor=idx; t.anchor=idx; }
   syncSelectionCSS(pane);
@@ -696,7 +743,16 @@ function gridCols(pane){
   for(const it of items){ if(it.offsetTop===top)c++; else break; }
   return Math.max(1,c);
 }
-function moveCursor(dir,extend){
+// The keyboard cursor, outlined; the listbox points at it (aria-activedescendant).
+function markCursor(pane){pane=pane||focusedPane();const t=tabOfPane(pane);if(!t)return;const name=t.filtered[t.cursor]?.name;
+  pane.el.querySelectorAll('.cur').forEach(x=>x.classList.remove('cur'));
+  if(name==null){pane.el.removeAttribute('aria-activedescendant');return}
+  const id=itemId(panes.indexOf(pane),name),el=document.getElementById(id);
+  if(el){el.classList.add('cur');pane.el.setAttribute('aria-activedescendant',id)}}
+function toggleAtCursor(){const pane=focusedPane(),t=tabOfPane(pane);if(!t||!t.filtered.length)return;
+  const i=(t.cursor!=null&&t.cursor<t.filtered.length)?t.cursor:0,n=t.filtered[i].name;t.cursor=i;
+  t.sel.has(n)?t.sel.delete(n):t.sel.add(n);syncSelectionCSS(pane)}
+function moveCursor(dir,extend,keep){
   const pane=focusedPane(),t=tabOfPane(pane); if(!t||!t.filtered.length)return;
   let cur=(t.cursor!=null&&t.cursor<t.filtered.length)?t.cursor:t.filtered.findIndex(e=>t.sel.has(e.name));
   if(cur<0)cur=0;
@@ -707,7 +763,8 @@ function moveCursor(dir,extend){
   else if(dir==='home')ni=0; else if(dir==='end')ni=t.filtered.length-1;
   ni=Math.max(0,Math.min(t.filtered.length-1,ni));
   t.cursor=ni;
-  if(extend){ const a=(t.anchor!=null)?t.anchor:cur; const lo=Math.min(a,ni),hi=Math.max(a,ni); t.sel=new Set(t.filtered.slice(lo,hi+1).map(e=>e.name)); }
+  if(keep){} // Ctrl+arrows: only the cursor moves; Ctrl+Space then picks
+  else if(extend){ const a=(t.anchor!=null)?t.anchor:cur; const lo=Math.min(a,ni),hi=Math.max(a,ni); t.sel=new Set(t.filtered.slice(lo,hi+1).map(e=>e.name)); }
   else { t.sel=new Set([t.filtered[ni].name]); t.anchor=ni; }
   syncSelectionCSS(pane);
   let el=null; pane.el.querySelectorAll('.gi,.li,.ti').forEach(x=>{ if(!el&&x.getAttribute('data-name')===t.filtered[ni].name)el=x; });
@@ -718,14 +775,15 @@ function syncSelectionCSS(pane){
   pane=pane||focusedPane();const t=tabOfPane(pane);if(!t)return;
   pane.el.querySelectorAll('.gi,.li,.ti').forEach(el=>{
     const name=el.getAttribute('data-name');
-    if(name&&t.sel.has(name))el.classList.add('sel');else el.classList.remove('sel');
+    const on=!!(name&&t.sel.has(name));el.classList.toggle('sel',on);el.setAttribute('aria-selected',on);
   });
+  markCursor(pane);
   if(pane===focusedPane())updStat();
 }
 function selAbove(){const t=ct(),names=t.filtered.map(e=>e.name),cur=[...t.sel][0];if(!cur)return;const idx=names.indexOf(cur);for(let i=0;i<=idx;i++)t.sel.add(names[i]);syncSelectionCSS()}
 function selBelow(){const t=ct(),names=t.filtered.map(e=>e.name),cur=[...t.sel].pop();if(!cur)return;const idx=names.indexOf(cur);for(let i=idx;i<names.length;i++)t.sel.add(names[i]);syncSelectionCSS()}
 
-function updTitle(){document.getElementById('ttl').textContent=(ct().path.split('/').filter(Boolean).pop()||'/')+ ' — File Explorer'}
+function updTitle(){const n=ct().path.split('/').filter(Boolean).pop()||'/';document.getElementById('ttl').textContent=n+' — File Explorer';document.title='Fluent Explorer - '+n}
 function updStat(){const t=ct();
   // Search status: "Searching … N found" while running, "N results" when done, capped note if hit.
   if((t.search||'').trim()){
@@ -817,7 +875,7 @@ function startRename(name){
   inp.addEventListener('click',ev=>ev.stopPropagation());
   inp.addEventListener('dblclick',ev=>ev.stopPropagation());
 }
-async function deleteSel(){const t=ct();if(!t.sel.size)return;if(!confirm(`Move ${t.sel.size} item(s) to trash?`))return;const names=[...t.sel];for(const n of names){const e=t.entries.find(x=>x.name===n);if(e)await api.trash(e.path)}t.sel=new Set();dropEntries(names)}
+async function deleteSel(){const t=ct();if(!t.sel.size)return;if(!await fxDialog({title:'Move to Trash?',message:t.sel.size===1?`“${[...t.sel][0]}” will go to the Trash.`:`${t.sel.size} items will go to the Trash.`,ok:'Move to Trash'}))return;const names=[...t.sel];for(const n of names){const e=t.entries.find(x=>x.name===n);if(e)await api.trash(e.path)}t.sel=new Set();dropEntries(names)}
 async function permDeleteSel(){const t=ct();if(!t.sel.size)return;const names=[...t.sel];const paths=names.map(n=>t.entries.find(x=>x.name===n)?.path).filter(Boolean);const r=await api.permanentDelete(paths);if(r.ok){t.sel=new Set();dropEntries(names)}}
 async function cutSel(){const t=ct();const paths=[...t.sel].map(n=>t.entries.find(x=>x.name===n)?.path).filter(Boolean);if(!paths.length)return;await api.clipSet({paths,action:'cut'})}
 async function copySel(){const t=ct();const paths=[...t.sel].map(n=>t.entries.find(x=>x.name===n)?.path).filter(Boolean);if(!paths.length)return;await api.clipSet({paths,action:'copy'})}
@@ -828,7 +886,7 @@ async function pasteHere(){
   for(const p of clip.paths){
     const r=await api.smartCopy(p,ct().path);
     if(r&&r.ok&&r.action!=='skipped'){ successPaths.push(p); const dn=(r.action==='kept_both'&&r.newName)?r.newName:p.split('/').pop(); destPaths.push(ct().path+'/'+dn); }
-    else if(!r||!r.ok) alert('Failed to paste: '+p.split('/').pop()+'\n'+(r?.error||'Unknown error'));
+    else if(!r||!r.ok) await fxDialog({title:'Couldn’t paste',message:p.split('/').pop()+'\n'+(r?.error||'Unknown error'),cancel:null});
   }
   if(clip.action==='cut'){
     // ONLY trash originals that were confirmed copied
@@ -887,7 +945,7 @@ async function mountNet(i){
   const r=await api.netMount(loc);
   if(r.ok){loc.mountPath=r.mountPath;await api.saveCfg('networks',netLoc);nav(r.mountPath)}
   else if(r.code==='auth'||r.code==='account'){showNetDlg();const set=(id,v)=>{const e=document.getElementById(id);if(e&&v!=null)e.value=v};set('nName',loc.name);set('nHost',loc.host);set('nShare',loc.share);set('nDomain',loc.domain);set('nUser',loc.user);showNetFail(r)}
-  else alert('Could not connect to '+(loc.name||loc.host)+':\n\n'+(r.error||'')+(r.detail?('\n\n'+r.detail):''))
+  else fxDialog({title:'Couldn’t connect',message:(loc.name||loc.host)+':\n\n'+(r.error||'')+(r.detail?('\n\n'+r.detail):''),cancel:null})
 }
 
 // ═══ DRAG & DROP (pane-aware) ═══
@@ -990,8 +1048,8 @@ document.addEventListener('mousemove',e=>{
     const pane=panes[rbState.paneIdx],t=tabOfPane(pane);if(!t)return;t.sel=new Set();
     pane.el.querySelectorAll('.gi,.li,.ti').forEach(el=>{
       const r=el.getBoundingClientRect();
-      if(r.left<rect.right&&r.right>rect.left&&r.top<rect.bottom&&r.bottom>rect.top){const nm=el.getAttribute('data-name');if(nm)t.sel.add(nm);el.classList.add('sel');}
-      else el.classList.remove('sel');
+      if(r.left<rect.right&&r.right>rect.left&&r.top<rect.bottom&&r.bottom>rect.top){const nm=el.getAttribute('data-name');if(nm)t.sel.add(nm);el.classList.add('sel');el.setAttribute('aria-selected','true');}
+      else {el.classList.remove('sel');el.setAttribute('aria-selected','false');}
     });
     updStat();
   }
@@ -1034,7 +1092,7 @@ window.addEventListener('mouseout',e=>{
 function fillCtx(items){const m=document.getElementById('ctx');m.replaceChildren();
   for(const it of items){if(!it)continue;
     if(it==='-'){const d=document.createElement('div');d.className='csp';m.appendChild(d);continue}
-    const b=document.createElement('button');b.className='ci';b.textContent=it[0];b.onclick=it[1];m.appendChild(b)}
+    const b=document.createElement('button');b.className='ci';b.textContent=it[0];b.onclick=it[1];b.setAttribute('role','menuitem');b.setAttribute('aria-label',plainName(it[0]));m.appendChild(b)}
   m.style.display='block';return m}
 function showCtx(ev,path,isDir,isImage,isVideo){ev.preventDefault();ev.stopPropagation();
 const termDir=isDir?path:ct().path;
@@ -1060,6 +1118,7 @@ const m=fillCtx([
   '-',
   ['⬆️ Select all above',()=>{selAbove();hideCtx()}],
   ['⬇️ Select all below',()=>{selBelow();hideCtx()}],
+  ...SELECT_ITEMS().map(x=>x==='-'?x:['☑️ '+x[0],()=>{hideCtx();x[1]()}]),
   isDir&&'-',
   isDir&&['⭐ Favourite',()=>addFavP(path)],
   isDir&&['🔖 Bookmark',()=>addBmP(path)],
@@ -1074,7 +1133,7 @@ const m=fillCtx([
   ['📁 New folder',()=>{hideCtx();newFolder()}],
   ['📋 Paste',()=>{hideCtx();pasteHere()}],
   '-',
-  ['☑️ Select all',()=>{hideCtx();ct().sel=new Set(ct().filtered.map(x=>x.name));syncSelectionCSS();updStat()}],
+  ...SELECT_ITEMS().map(x=>x==='-'?x:['☑️ '+x[0],()=>{hideCtx();x[1]()}]),
   ['🔄 Refresh',()=>{hideCtx();loadDir()}],
   ['🖥️ Terminal Here',()=>{api.openTerminal(ct().path);hideCtx()}],
 ]);
@@ -1083,14 +1142,14 @@ function hideCtx(){const m=document.getElementById('ctx');m.style.display='none'
 // Use mousedown instead of click — click fires after contextmenu and hides the menu immediately
 document.addEventListener('mousedown',e=>{if(e.button===0&&!e.target.closest('.ctx'))hideCtx()});
 function renCtx(p){hideCtx();startRename(p.split('/').pop())}
-async function delCtx(p){hideCtx();if(confirm(`Trash "${p.split('/').pop()}"?`)){await api.trash(p);ct().sel=new Set();dropEntries([p])}}
+async function delCtx(p){hideCtx();if(await fxDialog({title:'Move to Trash?',message:`“${p.split('/').pop()}” will go to the Trash.`,ok:'Move to Trash'})){await api.trash(p);ct().sel=new Set();dropEntries([p])}}
 async function permDelCtx(p){hideCtx();await api.permanentDelete([p]);ct().sel=new Set();dropEntries([p])}
-async function showProps(p){hideCtx();const r=await api.stat(p);if(r.ok){const s=r.stats;alert(`Path: ${p}\nSize: ${fmt(s.size)}\nCreated: ${s.created?.split('T')[0]||'N/A'}\nModified: ${s.modified?.split('T')[0]||'N/A'}\nPermissions: ${s.permissions}`)}}
+async function showProps(p){hideCtx();const r=await api.stat(p);if(r.ok){const s=r.stats;fxDialog({title:'Properties',cancel:null,message:`Path: ${p}\nSize: ${fmt(s.size)}\nCreated: ${s.created?.split('T')[0]||'N/A'}\nModified: ${s.modified?.split('T')[0]||'N/A'}\nPermissions: ${s.permissions}`})}}
 async function addFavP(p){if(!bm.favourites.includes(p)){bm.favourites.push(p);await api.saveCfg('bookmarks',bm);renderSB()}hideCtx()}
 async function addBmP(p){if(!bm.bookmarks.includes(p)){bm.bookmarks.push(p);await api.saveCfg('bookmarks',bm);renderSB()}hideCtx()}
 async function showOpenWith(p){
   hideCtx();const apps=await api.getAppsForFile(p);
-  if(!apps.length){alert('No applications found for this file type');return}
+  if(!apps.length){fxDialog({title:'Open with',message:'No applications found for this file type.',cancel:null});return}
   const m=fillCtx([...apps.map(app=>[(app.isDefault?'⭐ ':'')+app.name,()=>{api.openWith(p,app.desktop);hideCtx()}]),'-',['🚀 System Default',()=>{api.openFile(p);hideCtx()}]]);
   m.insertAdjacentHTML('afterbegin','<div style="padding:6px 16px;font-size:11px;color:var(--t3);font-weight:600">OPEN WITH</div>')}
 
@@ -1120,7 +1179,9 @@ document.addEventListener('keydown',e=>{
   if(e.ctrlKey&&(e.key==='v'||e.key==='V')){e.preventDefault();pasteHere();return;}
   if(e.ctrlKey&&(e.key==='t'||e.key==='T')){e.preventDefault();addTab(ct().path);return;}
   if(e.ctrlKey&&(e.key==='w'||e.key==='W')){e.preventDefault();closeTab(focusedPane()?.tabId);return;}
-  if(e.ctrlKey&&(e.key==='a'||e.key==='A')){e.preventDefault();ct().sel=new Set(ct().filtered.map(x=>x.name));syncSelectionCSS();return;}
+  if(e.ctrlKey&&(e.key==='a'||e.key==='A')){e.preventDefault();selectBy('all');return;}
+  if(e.ctrlKey&&(e.key===' '||e.code==='Space')){e.preventDefault();toggleAtCursor();return;}
+  if(e.ctrlKey&&!e.altKey&&/^Arrow(Left|Right|Up|Down)$/.test(e.key)){e.preventDefault();moveCursor(e.key.slice(5).toLowerCase(),false,true);return;}
   if(e.key==='F6'){e.preventDefault();if(panes.length>1)setFocus((focusedPaneIdx+1)%panes.length);return;}
   if(e.key==='F12'){e.preventDefault();showDebugLog();return;}
   // Arrow-key navigation + Enter to open (Windows Explorer behaviour)

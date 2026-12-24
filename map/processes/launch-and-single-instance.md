@@ -20,7 +20,7 @@ One app, many entry points (menu, `fluent-explorer --select <file>`, `--photos-r
 
 ## Steps
 
-1. `main.js` → `require('./app/main.js')`.
+1. The launcher runs Electron as "Fluent Explorer" (`install.sh::exec -a`): AT-SPI names the app after the program. `main.js` → `require('./app/main.js')`.
 2. `userData` pinned to `~/.config/Electron` (top of `app/main.js`).
 3. Arguments read into `app/main.js::launchAsk` (with `open`; `--fresh` sets `app/main.js::sessionFrozen`: the last session is neither restored nor overwritten); lock `app/main.js::gotSingleInstanceLock`; others handled in `app/main.js::second-instance`.
 4. On ready: `localthumb://` protocol `app/main.js::localthumb`, then the window for the request (`app/main.js::revealInExplorer`, `app/main.js::openInExplorer` (a folder: `fx:pendingOpen` at startup, `fx:open` = a new tab when running), `app/main.js::showInPhotos`, or `app/main.js::createExplorerWindow`).

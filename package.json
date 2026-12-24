@@ -1,6 +1,7 @@
 {
   "name": "fluent-explorer",
-  "version": "1.29.0",
+  "productName": "Fluent Explorer",
+  "version": "1.30.0",
   "description": "Windows 11 File Manager & Photo Viewer for Linux Mint",
   "main": "main.js",
   "scripts": { "start": "electron .", "photos": "electron . --photos" },
