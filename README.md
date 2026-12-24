@@ -143,6 +143,14 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   **Full-page sorting** (bottom left) makes the whole window scroll like a document, every saved
   picture at full height, for sorting a long list; dragging near the top or bottom scrolls by
   itself. **Done sorting** goes back.
+- **Big folders stay fast.** Only the rows on screen are built (a virtual list): in a folder of
+  10,000 files, select all takes ~30 ms and a click ~15 ms (it was ~350 ms and ~85 ms).
+- **For screen readers, voice control and AI agents.** Every button, drop-down, tab and place has
+  a plain-text name, and every file is a list item named "<name>, <kind>" with a selected state, on
+  the desktop's accessibility bus (AT-SPI) as "Fluent Explorer". Pick several items without holding
+  a key: **☑ Select** mode (a click picks or unpicks), the check box on each item, **▾** (select
+  all / none / invert / all pictures, videos or documents), Ctrl+arrows then Ctrl+Space, or the
+  type filter next to search (then Ctrl+A). Questions and errors are dialogs in the window.
 - **Folder arrows in the address bar.** Each › after a folder lists the folders inside it, like
   Windows: click one to jump there.
 - **Ctrl+W** closes the Photos window.

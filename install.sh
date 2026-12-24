@@ -58,14 +58,16 @@ cat > "$APP/launch-explorer.sh" << 'EOF'
 #!/bin/bash
 export FX_CWD="$PWD" # relative paths (`fluent-explorer .`) mean the caller's folder, not this one
 cd "$HOME/.local/share/win-explorer"
-./node_modules/.bin/electron main.js "$@"
+# Named "Fluent Explorer": the name screen readers, voice control and agents see (AT-SPI takes it
+# from the program name). The full path stays in front so `pgrep -f win-explorer` still finds it.
+exec -a "$PWD/Fluent Explorer" ./node_modules/electron/dist/electron main.js "$@"
 EOF
 chmod +x "$APP/launch-explorer.sh"
 
 cat > "$APP/launch-photos.sh" << 'EOF'
 #!/bin/bash
 cd "$HOME/.local/share/win-explorer"
-./node_modules/.bin/electron main.js --photos "" "${1:-$HOME/Pictures}" "$@"
+exec -a "$PWD/Fluent Photos" ./node_modules/electron/dist/electron main.js --photos "" "${1:-$HOME/Pictures}" "$@"
 EOF
 chmod +x "$APP/launch-photos.sh"
 

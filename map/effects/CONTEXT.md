@@ -6,7 +6,7 @@
 |---|---|
 | how the app starts, its arguments, `main.js`, the launchers | [launch-and-single-instance](../processes/launch-and-single-instance.md), [user-data-folder](../objects/on-disk/user-data-folder.md) |
 | a call between a page and the main process | [ipc-bridge](../objects/main-process/ipc-bridge.md), then the window card |
-| Explorer: listing, tabs, drag and drop, right-click | [explorer-window](../objects/windows/explorer-window.md), [settings-and-memory](../objects/on-disk/settings-and-memory.md) (session shape) |
+| Explorer: listing, scrolling, tabs, drag and drop, right-click (never assume every tile exists: use `showItem`) | [explorer-window](../objects/windows/explorer-window.md), [settings-and-memory](../objects/on-disk/settings-and-memory.md) (session shape) |
 | the photo viewer or its quick edits | [photos-window](../objects/windows/photos-window.md), [thumbnail-cache](../objects/on-disk/thumbnail-cache.md) (display copies) |
 | thumbnails, their size, the cache | [make-a-thumbnail](../processes/make-a-thumbnail.md), [thumbnail-cache](../objects/on-disk/thumbnail-cache.md): a cache-version change deletes every thumbnail |
 | anything wallpaper | [set-a-wallpaper](../processes/set-a-wallpaper.md), [wallpaper-editor-state](../objects/main-process/wallpaper-editor-state.md), [wallpaper-store](../objects/on-disk/wallpaper-store.md) |

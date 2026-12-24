@@ -6,6 +6,7 @@
 #   bash _tools/harness/harness.sh start [app args...]   # e.g. start --fresh /path  (waits for a window)
 #   python3 _tools/harness/drive.py explorer 'return document.title'
 #   bash _tools/harness/harness.sh shot wallpaper out.png
+#   FX_A11Y=1 ... start, then: bash _tools/harness/harness.sh a11y   # what screen readers / agents see
 #   bash _tools/harness/harness.sh run /some/folder      # a second launch into the running copy
 #   bash _tools/harness/harness.sh stop                  # kills it (by PID) and deletes the copy
 #
@@ -60,8 +61,9 @@ echo "$3 $4" >> "$f"
 G
     chmod +x "$R/bin/gsettings"
     (cd "$R/app" && NODE_PATH="$INSTALL/node_modules" node "$HERE/fixtures.js" "$R/home" "${FX_SAVED:-0}")
-    LAUNCH=(xvfb-run -a -s "-screen 0 1600x1000x24" "$INSTALL/node_modules/electron/dist/electron" main.js --no-sandbox --remote-debugging-port="$CDP" "$@")
-    [ "${FX_A11Y:-0}" = 1 ] && LAUNCH=(dbus-run-session -- bash -c '/usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1; exec "$@"' _ "${LAUNCH[@]}")
+    # Started as "Fluent Explorer", like the real launcher (the name agents see over AT-SPI).
+    LAUNCH=(xvfb-run -a -s "-screen 0 1600x1000x24" bash -c 'exec -a "$0" "$@"' "$R/app/Fluent Explorer" "$INSTALL/node_modules/electron/dist/electron" main.js --no-sandbox --remote-debugging-port="$CDP" "$@")
+    [ "${FX_A11Y:-0}" = 1 ] && LAUNCH=(dbus-run-session -- bash -c '/usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1; /usr/libexec/at-spi2-registryd & sleep 1; exec "$@"' _ "${LAUNCH[@]}")
     # Fully detached: it must not keep this script's output open (a pipe reading it would wait forever).
     (cd "$R/app" && exec setsid env -i PATH="$R/bin:$PATH" HOME="$R/home" XDG_RUNTIME_DIR="$R/run" LANG="${LANG:-C.UTF-8}" \
       nohup "${LAUNCH[@]}") > "$R/log.txt" 2>&1 < /dev/null &
@@ -76,6 +78,7 @@ G
       timeout 20 "$INSTALL/node_modules/electron/dist/electron" main.js --no-sandbox "$@") >> "$R/log.txt" 2>&1 < /dev/null
     echo "ran: $*" ;;
   shot) python3 "$HERE/drive.py" --shot "${2:?page}" "${3:?out.png}" ;;
+  a11y) shift; DBUS_SESSION_BUS_ADDRESS="$(envof DBUS_SESSION_BUS_ADDRESS)" python3 "$HERE/a11y.py" "$@" ;;
   log) tail -"${2:-40}" "$R/log.txt" ;;
   *) sed -n '2,15p' "$0"; exit 64 ;;
 esac

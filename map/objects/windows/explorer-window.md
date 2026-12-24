@@ -13,12 +13,14 @@ The file manager window (page title "WinExplorer"). One per app; a second launch
 
 ## Why this shape
 
-Builds a folder's tiles once, then fills thumbnails into them as they scroll into view, so a folder of thousands stays fast. Everything outside the page goes through `api.*`.
+A virtual list: only the rows near the screen exist (`windows/explorer.html::vRender`), laid out by arithmetic (`windows/vlist.js::buildRows`, `windows/vlist.js::rowRange`) inside a spacer as tall as the folder, so drawing, the accessibility tree and every selection change cost one screenful. Code that needs a tile that may be off screen calls `windows/explorer.html::showItem` (scrolls there first); the rubber band picks by position (`windows/vlist.js::itemsInRect`). Thumbnails fill in as rows appear. Everything outside the page goes through `api.*`.
 
 ## Shape
 
 - Start: `init()` `windows/explorer.html::init`
 - Tabs and panes `windows/explorer.html::TABS + PANES`; listing a folder `windows/explorer.html::loadDirInto`
+- Accessibility: every control named in plain text (`aria-label`), files are `role=option` named "<name>, <kind>" (`windows/explorer.html::kindOf`) in a `listbox` "Files in <folder>", `aria-selected` kept by `windows/explorer.html::syncSelectionCSS` (and the rubber band); `app/main.js::setAccessibilitySupportEnabled` and `ACCESSIBILITY_ENABLED` put it on AT-SPI; the launcher's `exec -a` names the app "Fluent Explorer"
+- Picking without held keys: Select mode and item check boxes (`windows/explorer.html::toggleSelMode`), select commands (`windows/explorer.html::selectBy`, toolbar ▾ and right-click), Ctrl+arrows / Ctrl+Space (`windows/explorer.html::toggleAtCursor`), the type filter `windows/explorer.html::typeFilter`
 - New folder `windows/explorer.html::newFolder` (via `app/main.js::fs:newFolder`, first free "New folder (n)" on disk) then in-place rename `windows/explorer.html::startRename`; names are checked by `app/main.js::badName` (no `/`, `..`)
 - Dialogs: `windows/dialog.js::fxDialog` (in the page, role=dialog; Electron has no `prompt()`); empty-space menu `windows/explorer.html::showBgCtx`
 - Address bar with the folder arrows `windows/explorer.html::renderABar`
