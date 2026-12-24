@@ -1358,6 +1358,7 @@ ipcMain.handle('wall:savedMove', (_, p, before) => wallOp(async () => {
     if (wallLast && wallLast.pics) {
       const by = new Map(wallLast.pics.map(x => [x.path, x]));
       wallLast.pics = wallPending.pool.map(x => by.get(x)).filter(Boolean);
+      const shown = new Set(wallPending.pool); wallLast.saved = out.filter(x => shown.has(x));
     }
   }
   return { ok: 1 };
@@ -1409,12 +1410,14 @@ function wallOp(fn) { const run = wallQ.then(fn); wallQ = run.catch(() => {}); r
 const wallMadeKey = (paths, focus) => JSON.stringify(paths.map(p => (focus && focus[p]) || null));
 async function wallPreview(paths, focus = {}, pool = paths) {
   const gen = wallGen;
-  // The pictures to choose from: these, then everything saved for later (set-aside ones join
-  // it here), leaving out files that are gone.
+  // The pictures to choose from: these, then everything saved for later, leaving out files that
+  // are gone. The ones on the wallpaper are saved too (new ones at the front; ones already saved
+  // keep their place), so taking one off leaves it where it was in the saved order.
   const onSet = new Set(paths);
-  const saved = await wallSaved(pool.filter(p => !onSet.has(p)));
+  const saved = await wallSaved([...paths, ...pool.filter(p => !onSet.has(p))]);
   const there = await Promise.all(saved.map(p => onSet.has(p) ? null : fs.promises.access(p).then(() => p, () => null)));
   pool = [...paths, ...there.filter(Boolean)];
+  const keptAt = new Set(pool), savedShown = saved.filter(p => keptAt.has(p)); // the saved order, on ones tagged by the editor
   try {
     const scr = wallScreen();
     let file = null, r = { cells: [] };
@@ -1437,7 +1440,7 @@ async function wallPreview(paths, focus = {}, pool = paths) {
       ...await Promise.all(paths.map(async p => ({ path: p, name: path.basename(p), on: true, url: await resolveDisplayPath(p).then(wallUrl, () => null) }))),
       ...pool.slice(paths.length).map(p => ({ path: p, name: path.basename(p), on: false, url: null })),
     ];
-    wallLast = { ok: 1, url: file ? 'localthumb://' + file : null, count: paths.length, W: scr.W, H: scr.H, cells, pics, max: WALL_MAX, poolMax: WALL_POOL };
+    wallLast = { ok: 1, url: file ? 'localthumb://' + file : null, count: paths.length, W: scr.W, H: scr.H, cells, pics, saved: savedShown, max: WALL_MAX, poolMax: WALL_POOL };
     return { ...wallLast };
   } catch (e) { dbg({ event: 'wallpaper_preview_fail', error: e.message }); return { ok: 0, error: e.message }; }
 }

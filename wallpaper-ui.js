@@ -48,6 +48,8 @@
 .wall-th .n{position:absolute;left:3px;bottom:3px;min-width:16px;padding:0 4px;border-radius:8px;background:rgba(0,0,0,.7);font-size:11px;text-align:center}
 .wall-q .wall-th button{position:absolute;top:2px;right:2px;width:20px;height:20px;padding:0;border-radius:50%;background:rgba(0,0,0,.75);font-size:13px;line-height:20px}
 .wall-q .wall-th button:hover{background:#c42b1c}
+.wall-th .tag{position:absolute;left:3px;right:3px;bottom:3px;padding:1px 6px;border-radius:7px;background:#0078d4;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wall-saved .wall-th.onw{outline-color:#0078d4}
 .wall-th.off{cursor:pointer}.wall-th.off:hover{outline-color:#0078d4}
 .wall-th.add{display:flex;align-items:center;justify-content:center;cursor:pointer;background:transparent;outline:2px dashed rgba(255,255,255,.3);font-size:26px;color:rgba(255,255,255,.7)}
 .wall-th.add:hover{outline-color:#0078d4;color:#fff}
@@ -298,8 +300,12 @@
   const SIZE_KEY = 'wallThumbSize';
   function strip(q, r) {
     const pics = r.pics || [], max = r.max || 10;
-    const order = pics.filter(p => p.on).map(p => p.path), all = pics.map(p => p.path);
-    lbList = all; // Ctrl+click: ← → go through these, in this order
+    const order = pics.filter(p => p.on).map(p => p.path);
+    // The saved list in its order, the pictures on the wallpaper included (tagged): taking one
+    // off leaves it in its place. Older answers without `saved`: the set-aside ones.
+    const seq = (r.saved || pics.filter(p => !p.on).map(p => p.path)).slice();
+    for (const p of order) if (!seq.includes(p)) seq.unshift(p); // never missing from the list
+    lbList = seq; // Ctrl+click: ← → go through these, in this order
     const row = el('div', 'wall-strip'), saved = el('div', 'wall-strip wall-saved');
     const size = Math.min(240, Math.max(72, Number(localStorage.getItem(SIZE_KEY)) || 120));
     saved.style.setProperty('--ts', size + 'px');
@@ -402,31 +408,41 @@
       row.appendChild(add);
     }
     q.append(el('p', 'wall-sub', `On the wallpaper (up to ${max})`), row);
-    const rest = pics.filter(p => !p.on);
-    for (const p of rest) {
-      const th = thumb(p, ' off', 'click or drag up to put it on the wallpaper, drag among the others to sort');
-      const putOn = at => order.length >= max ? note(`${max} is the most: take one off first`)
-        : recompose(() => { const next = order.slice(); next.splice(at, 0, p.path); return api.wallArrange(next, moved); });
-      th.onpointerdown = dragFrom(th, p.path, (e, dragged) => {
-        if (!dragged) { putOn(order.length); return; }
-        if (over(row, e)) { putOn(Math.min(placeIn(e), order.length)); return; }
+    const byPath = new Map(pics.map(p => [p.path, p]));
+    for (const path of seq) {
+      const p = byPath.get(path) || { path, name: path.split('/').pop(), url: null }, at = order.indexOf(path), isOn = at >= 0;
+      const th = thumb(p, isOn ? ' off onw' : ' off', isOn ? `on the wallpaper (number ${at + 1}); drag among the others to sort` : 'click or drag up to put it on the wallpaper, drag among the others to sort');
+      if (isOn) th.appendChild(el('span', 'tag', `On wallpaper · ${at + 1}`));
+      const putOn = to => {
+        if (isOn) { // already on: dragged up, it moves to that place in the row
+          if (to > at) to--; // its own place in the row was counted
+          const next = order.filter(o => o !== path); next.splice(Math.min(to, next.length), 0, path);
+          if (next.some((o, j) => o !== order[j])) recompose(() => api.wallArrange(next, moved));
+          return;
+        }
+        if (order.length >= max) { note(`${max} is the most: take one off first`); return; }
+        recompose(() => { const next = order.slice(); next.splice(to, 0, path); return api.wallArrange(next, moved); });
+      };
+      th.onpointerdown = dragFrom(th, path, (e, dragged) => {
+        if (!dragged) { if (isOn) note(`It’s on the wallpaper (number ${at + 1}): × on it in the row above takes it off, and it stays here`); else putOn(order.length); return; }
+        if (over(row, e)) { putOn(placeIn(e)); return; }
         if (!over(saved, e)) return;
         const b = savedBefore(e, th); // sort: moved here at once, kept in saved.json
         if (b === th.nextElementSibling || (!b && !th.nextElementSibling)) return;
         saved.insertBefore(th, b);
         const to = b ? b.dataset.path : null;
-        all.splice(all.indexOf(p.path), 1); all.splice(to ? all.indexOf(to) : all.length, 0, p.path);
-        api.wallSavedMove(p.path, to).then(x => { if (!x || !x.ok) note('Not moved: ' + ((x && x.error) || 'unknown error')); });
+        seq.splice(seq.indexOf(path), 1); seq.splice(to ? seq.indexOf(to) : seq.length, 0, path);
+        api.wallSavedMove(path, to).then(x => { if (!x || !x.ok) note('Not moved: ' + ((x && x.error) || 'unknown error')); });
       }, true);
-      xBtn(th, 'Remove it from saved for later', () => recompose(() => api.wallArrange(order, moved, all.filter(o => o !== p.path))));
+      if (!isOn) xBtn(th, 'Remove it from saved for later', () => recompose(() => api.wallArrange(order, moved, seq.filter(o => o !== path))));
       saved.appendChild(th);
     }
-    if (!rest.length) saved.appendChild(el('p', 'wall-sub', 'Nothing saved yet. Drag a picture down here to keep it for later.'));
+    if (!seq.length) saved.appendChild(el('p', 'wall-sub', 'Nothing saved yet. Drag a picture down here to keep it for later.'));
     const head = el('div', 'wall-subrow'), lab = el('label', null, 'Size '), rng = el('input');
     Object.assign(rng, { type: 'range', min: 72, max: 240, step: 8, value: size });
     rng.oninput = () => { saved.style.setProperty('--ts', rng.value + 'px'); try { localStorage.setItem(SIZE_KEY, rng.value); } catch {} };
     lab.appendChild(rng);
-    head.append(el('p', 'wall-sub', `Saved for later (${rest.length}): click or drag one up to put it on · drag among them to sort · drag one down to save it`), lab);
+    head.append(el('p', 'wall-sub', `Saved for later (${seq.length}${order.length ? `, ${order.length} of them on the wallpaper` : ''}): click or drag one up to put it on · drag among them to sort · the ones on the wallpaper stay here when taken off`), lab);
     q.append(head, saved);
   }
   // One remake at a time (Shuffle, reorder, ×): Set and S wait for it; a Cancel during it is

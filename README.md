@@ -135,6 +135,8 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   wallpaper later" in Explorer goes in, and stays until you remove it with ×. The editor lists
   them in a grid under the wallpaper (Size sets how big): click one, or drag it up to the place
   you want, to put it on; drag one among the others to sort the list, and it stays sorted.
+  The pictures on the wallpaper are in the saved list too, in their place, tagged "On wallpaper ·
+  N": take one off the wallpaper and it stays right there, so the order never breaks.
   **Full-page sorting** (bottom left) makes the whole window scroll like a document, every saved
   picture at full height, for sorting a long list; dragging near the top or bottom scrolls by
   itself. **Done sorting** goes back.
