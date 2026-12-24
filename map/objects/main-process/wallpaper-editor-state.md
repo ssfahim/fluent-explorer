@@ -9,17 +9,17 @@ description: The one wallpaper being edited (wallPending) and its queue, owner w
 
 # Wallpaper editor state
 
-The main process holds the wallpaper being edited: `wallPending` `app/main.js:1300` (`{file, paths, pool, focus, made}`).
+The main process holds the wallpaper being edited: `app/main.js::wallPending` (`{file, paths, pool, focus, made}`).
 
 ## Why this shape
 
-Two windows can add at once; every change runs through one queue (`wallOp` `app/main.js:1419`) and reads the state as it is then. Cancel and Set bump `wallGen` so a picture still being made for an ended edit is thrown away.
+Two windows can add at once; every change runs through one queue (`app/main.js::wallOp`) and reads the state as it is then. Cancel and Set bump `wallGen` so a picture still being made for an ended edit is thrown away.
 
 ## Shape
 
-- State `app/main.js:1417`; start/end `wallStart` `app/main.js:1489`, `wallEnd` `app/main.js:1490`
-- What every window is told: `wallState` `app/main.js:1467`
-- Making a preview: `wallPreview` `app/main.js:1421`; handlers `wall:preview` `app/main.js:1497`, `wall:claim` `app/main.js:1506`, `wall:addPaths` `app/main.js:1521`, `wall:arrange` `app/main.js:1543`, `wall:previewSet` `app/main.js:1588`
+- State `app/main.js::wallOwner`; start/end `app/main.js::wallStart`, `app/main.js::wallEnd`
+- What every window is told: `app/main.js::wallState`
+- Making a preview: `app/main.js::wallPreview`; handlers `app/main.js::wall:preview`, `app/main.js::wall:claim`, `app/main.js::wall:addPaths`, `app/main.js::wall:arrange`, `app/main.js::wall:previewSet`
 
 ## Connected to
 

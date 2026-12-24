@@ -1,0 +1,74 @@
+#!/bin/bash
+# A throwaway copy of Fluent Explorer for automated tests, on Linux, isolated from the user's own:
+# its own HOME (made-up pictures, empty settings), runtime folder, fake gsettings, a virtual screen
+# (Xvfb) and Chrome DevTools on 127.0.0.1:$FX_CDP. Nothing of the user's is read or written.
+#
+#   bash _tools/harness/harness.sh start [app args...]   # e.g. start --fresh /path  (waits for a window)
+#   python3 _tools/harness/drive.py explorer 'return document.title'
+#   bash _tools/harness/harness.sh shot wallpaper out.png
+#   bash _tools/harness/harness.sh stop                  # kills it (by PID) and deletes the copy
+#
+# Needs: xvfb-run, node, python3 with `websocket-client`, and an installed Fluent for its
+# node_modules ($FX_INSTALL, default ~/.local/share/win-explorer). FX_SAVED=N pre-fills N made-up
+# pictures into "Saved for later". FX_A11Y=1 also starts an accessibility bus (AT-SPI) for it.
+# The copy lives in /tmp/fx-harness-<uid> (made 0700 in one step; refused if someone else's).
+# DevTools listens on 127.0.0.1 only, while a test runs: on a machine shared with other users,
+# they could connect to it then (ponytail: --remote-debugging-pipe or a network namespace if so).
+set -euo pipefail
+R="${FX_HARNESS:-/tmp/fx-harness-$(id -u)}"
+case "$R" in */..*|*/./*) echo "FX_HARNESS must not contain . or .. parts" >&2; exit 64;; /tmp/?*) ;; *) echo "FX_HARNESS must be a folder under /tmp" >&2; exit 64;; esac
+INSTALL="${FX_INSTALL:-$HOME/.local/share/win-explorer}"
+CDP="${FX_CDP:-9335}"
+SRC="$(cd "$(dirname "$0")/../.." && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+pids() { grep -lzx "HOME=$R/home" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3 || true; }
+stop() {
+  for p in $(pids); do kill "$p" 2>/dev/null || true; done
+  sleep 1
+  for p in $(pids); do kill -9 "$p" 2>/dev/null || true; done
+  rm -rf -- "$R"
+}
+
+case "${1:-}" in
+  start)
+    shift
+    stop
+    curl -s -m 2 "127.0.0.1:$CDP/json/version" >/dev/null 2>&1 && { echo "port $CDP is already in use: set FX_CDP" >&2; exit 1; }
+    (umask 077; mkdir -- "$R") || { echo "$R exists and is not ours to replace" >&2; exit 1; }
+    mkdir -p "$R/app" "$R/home/Pictures/a" "$R/home/Pictures/b" "$R/home/Videos" "$R/home/Documents" "$R/bin"
+    mkdir -p -m 700 "$R/run"
+    # The code as it is in this checkout (tracked and new files), without macOS ._ files.
+    if git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1; then
+      (cd "$SRC" && git ls-files -co --exclude-standard -z | tar cf - --null -T - 2>/dev/null) | (cd "$R/app" && tar xf -)
+    else # a plain copy of a checkout (no .git): everything but installed modules
+      (cd "$SRC" && tar cf - --exclude=./node_modules --exclude=./.git .) | (cd "$R/app" && tar xf -)
+    fi
+    find "$R/app" -name '._*' -delete
+    ln -s "$INSTALL/node_modules" "$R/app/node_modules"
+    cat > "$R/bin/gsettings" <<'G'
+#!/bin/sh
+f="$(dirname "$0")/../gsettings.txt"
+if [ "$1" = get ]; then
+  if [ "$3" = picture-uri ]; then v=$(grep -s "picture-uri " "$f" | tail -1 | cut -d' ' -f2-); echo "${v:-''}"; else echo "'zoom'"; fi
+  exit 0
+fi
+echo "$3 $4" >> "$f"
+G
+    chmod +x "$R/bin/gsettings"
+    (cd "$R/app" && NODE_PATH="$INSTALL/node_modules" node "$HERE/fixtures.js" "$R/home" "${FX_SAVED:-0}")
+    LAUNCH=(xvfb-run -a -s "-screen 0 1600x1000x24" "$INSTALL/node_modules/electron/dist/electron" main.js --no-sandbox --remote-debugging-port="$CDP" "$@")
+    [ "${FX_A11Y:-0}" = 1 ] && LAUNCH=(dbus-run-session -- bash -c '/usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1; exec "$@"' _ "${LAUNCH[@]}")
+    # Fully detached: it must not keep this script's output open (a pipe reading it would wait forever).
+    (cd "$R/app" && exec setsid env -i PATH="$R/bin:$PATH" HOME="$R/home" XDG_RUNTIME_DIR="$R/run" LANG="${LANG:-C.UTF-8}" \
+      nohup "${LAUNCH[@]}") > "$R/log.txt" 2>&1 < /dev/null &
+    for _ in $(seq 1 60); do
+      curl -s -m 2 "127.0.0.1:$CDP/json" 2>/dev/null | grep -q '"type": "page"' && { sleep 3; echo "started: $R (DevTools 127.0.0.1:$CDP)"; exit 0; }
+      sleep 0.5
+    done
+    echo "no window after 30 s; log:" >&2; tail -20 "$R/log.txt" >&2; exit 1 ;;
+  stop) stop; echo stopped ;;
+  shot) python3 "$HERE/drive.py" --shot "${2:?page}" "${3:?out.png}" ;;
+  log) tail -"${2:-40}" "$R/log.txt" ;;
+  *) sed -n '2,15p' "$0"; exit 64 ;;
+esac

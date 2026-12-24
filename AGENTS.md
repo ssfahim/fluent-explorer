@@ -15,7 +15,7 @@ content lives in the folders below. Read a folder's `CONTEXT.md` before changing
 | [assets/](assets/CONTEXT.md) | icons |
 | [map/](map/AGENTS.md) | the system map: one card per part, what a change hits |
 | [docs/](docs/CONTEXT.md) | the test checklist and design notes |
-| [_tools/](_tools/CONTEXT.md) | `check-scripts.js` (syntax of every page and script), `links.py` (every link here resolves), `index.py` (rebuilds the map's indexes) |
+| [_tools/](_tools/CONTEXT.md) | `check.sh` (every check), the test `harness/` (a throwaway copy driven over DevTools), map tools |
 | `install.sh`, `uninstall.sh` | install into `~/.local/share/win-explorer`, and remove it |
 
 ## Route by task
@@ -37,6 +37,14 @@ content lives in the folders below. Read a folder's `CONTEXT.md` before changing
    one thing that deletes caches and settings, on purpose. `~/.config/win-explorer` is an old
    leftover, not read: leave it.)
 2. `main.js` stays at the top: other tools start `electron main.js` in the install folder.
-3. Before a commit: `node _tools/check-scripts.js`, `python3 -I _tools/links.py`, and the tests
-   where `sharp` is installed: `NODE_PATH=~/.local/share/win-explorer/node_modules node --test tests/`.
+3. Before a commit: `bash _tools/check.sh` (syntax, links, citations, tests). Test a change in the
+   app with `_tools/harness/` on Linux, never in the user's own running copy.
 4. This repo is public: nothing personal (hosts, names, private paths) in files, commits or PRs.
+5. Cite code as `path::name` (a function, channel or section title), never `path:line`.
+
+## Known traps
+
+- `.cache_version` in the thumbnail cache: a new value deletes every cached thumbnail on start.
+- Never `pkill -f <pattern>` on the test machine: it also matches your own shell's command line. Kill by PID (the harness does).
+- Archives made on macOS carry `._*` files that break `node --test tests/`; the harness strips them.
+- The worker test needs `sharp`: run tests where the app is installed (`check.sh` finds it).

@@ -17,9 +17,9 @@ A window of its own so a long saved list has room; closing it cancels the edit. 
 
 ## Shape
 
-- Mode from `<html data-wall-editor="1">`; editor drawn by `showPreview` `windows/wallpaper-ui.js:170`, pictures by `strip` `windows/wallpaper-ui.js:301`
-- Full-page sorting `setPage` `windows/wallpaper-ui.js:225`; full size `lightbox` `windows/wallpaper-ui.js:498`; Recent / Older-Newer `recent` `windows/wallpaper-ui.js:576`
-- Window: `wallEditorWin` `app/main.js:1381` (bounds in [wallpaper-store](../on-disk/wallpaper-store.md))
+- Mode from `<html data-wall-editor="1">`; editor drawn by `windows/wallpaper-ui.js::showPreview`, pictures by `windows/wallpaper-ui.js::strip`
+- Full-page sorting `windows/wallpaper-ui.js::setPage`; full size `windows/wallpaper-ui.js::lightbox`; Recent / Older-Newer `windows/wallpaper-ui.js::recent`
+- Window: `app/main.js::wallEditorWin` (bounds in [wallpaper-store](../on-disk/wallpaper-store.md))
 
 ## Connected to
 
@@ -29,7 +29,7 @@ A window of its own so a long saved list has room; closing it cancels the edit. 
 
 ## If you change this
 
-- **Hits:** `wall:*` handlers in `app/main.js`; `window.Wall` (`windows/wallpaper-ui.js:649`), which Explorer and Photos call.
+- **Hits:** `wall:*` handlers in `app/main.js`; `window.Wall` (`windows/wallpaper-ui.js::window.Wall`), which Explorer and Photos call.
 - **Does not hit:** the composing worker (it only sees paths and focus).
 
 ## Surfaces

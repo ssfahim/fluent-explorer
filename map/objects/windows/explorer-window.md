@@ -17,11 +17,11 @@ Builds a folder's tiles once, then fills thumbnails into them as they scroll int
 
 ## Shape
 
-- Start: `init()` `windows/explorer.html:152`
-- Tabs and panes `windows/explorer.html:248`; listing a folder `loadDirInto` `windows/explorer.html:472`
-- Address bar with the folder arrows `renderABar` `windows/explorer.html:522`
-- Thumbnails `windows/explorer.html:609`; drag and drop `windows/explorer.html:869`; right-click menu `windows/explorer.html:1007`; keys `windows/explorer.html:1062`
-- Created by `createExplorerWindow` `app/main.js:393`
+- Start: `init()` `windows/explorer.html::init`
+- Tabs and panes `windows/explorer.html::TABS + PANES`; listing a folder `windows/explorer.html::loadDirInto`
+- Address bar with the folder arrows `windows/explorer.html::renderABar`
+- Thumbnails `windows/explorer.html::THUMBNAIL PIPELINE`; drag and drop `windows/explorer.html::DRAG & DROP`; right-click menu `windows/explorer.html::CONTEXT MENU`; keys `windows/explorer.html::═══ KEYBOARD`
+- Created by `app/main.js::createExplorerWindow`
 
 ## Connected to
 
