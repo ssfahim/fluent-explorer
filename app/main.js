@@ -1760,15 +1760,27 @@ function runProc(cmd, args, ms) {
   });
 }
 
+// Mount points are made by app/mounts.js: a private 0700 folder of this user's, never /tmp. A share
+// that is already mounted (by an earlier session, even at an old /tmp path) is reused as it is.
+const { mountDir, privateMountPoint, existingMounts } = require('./mounts');
+function readMounts() { try { return fs.readFileSync('/proc/mounts', 'utf8'); } catch { return ''; } }
+async function mountedAlready(source, types) {
+  for (const mp of existingMounts(readMounts(), source, types)) { try { await fs.promises.access(mp); return mp; } catch {} }
+  return null;
+}
+
 // PRIMARY backend: kernel mount.cifs (real path, fast, full SMB3/sec control). Credentials go through
 // a 600 file (never argv). We try dialects high→low so the server picks what it supports, emulating
 // Windows' auto-negotiation (a hardcoded vers=3.0 fails on servers that only accept 3.1.1 or 2.1).
 async function mountCifs(loc) {
-  if (!hasCmd('mount.cifs')) return { ok: 0, code: 'nocifs', error: 'cifs-utils is not installed (sudo apt install cifs-utils).' };
   const host = loc.host, share = loc.share, guest = !loc.user;
+  const was = await mountedAlready(`//${host}/${share}`, ['cifs', 'smb3']);
+  if (was) return { ok: 1, mountPath: was, via: 'cifs-existing' };
+  if (!hasCmd('mount.cifs')) return { ok: 0, code: 'nocifs', error: 'cifs-utils is not installed (sudo apt install cifs-utils).' };
   const uid = process.getuid(), gid = process.getgid();
-  const mountPoint = `/tmp/winex-smb-${host}-${share.replace(/[^a-zA-Z0-9]/g, '_')}`;
-  try { fs.mkdirSync(mountPoint, { recursive: true }); } catch {}
+  let mountPoint;
+  try { mountPoint = await privateMountPoint(mountDir(), 'smb', host, share); }
+  catch (e) { return { ok: 0, code: 'unsafe', error: 'Could not make a safe place to mount the share: ' + e.message }; }
   const perf = `uid=${uid},gid=${gid},iocharset=utf8,cache=loose,actimeo=30,rsize=1048576,wsize=1048576`;
 
   return withCredsFile(loc.user, loc.pass, loc.domain || 'WORKGROUP', async credfile => {
@@ -1857,8 +1869,12 @@ ipcMain.handle('net:mount', async (_, loc) => {
   if (loc.type === 'smb') return mountSmb(loc);
 
   if (loc.type === 'nfs') {
-    const mountPoint = `/tmp/winex-nfs-${String(loc.host).replace(/[^a-zA-Z0-9.-]/g, '_')}-${(loc.share||'').replace(/[^a-zA-Z0-9]/g, '_')}`;
-    try { fs.mkdirSync(mountPoint, { recursive: true }); } catch {}
+    if (!loc.host || !loc.share) return { ok: 0, error: 'A server and an export path are required.' };
+    const was = await mountedAlready(`${loc.host}:${loc.share}`, ['nfs', 'nfs4']);
+    if (was) return { ok: 1, mountPath: was };
+    let mountPoint;
+    try { mountPoint = await privateMountPoint(mountDir(), 'nfs', loc.host, loc.share); }
+    catch (e) { return { ok: 0, error: 'Could not make a safe place to mount the share: ' + e.message }; }
     return new Promise(resolve => {
       execFile('mount', ['-t', 'nfs', `${loc.host}:${loc.share}`, mountPoint], { timeout: 15000 }, (err) => {
         if (!err) resolve({ ok: 1, mountPath: mountPoint });

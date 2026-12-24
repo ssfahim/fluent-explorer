@@ -5,7 +5,7 @@ settings and network shares are all here, answered over IPC.
 
 ## Inputs
 - Reference (every run): `../map/AGENTS.md` (which card owns the part you are changing)
-- Working (this run): `main.js` (one file, in sections headed `// ══════ NAME ══════`), `preload.js`
+- Working (this run): `main.js` (one file, in sections headed `// ══════ NAME ══════`), `preload.js`, `mounts.js` (where network shares are mounted; no Electron, unit-tested)
 
 Do NOT load: `../windows/*.html` in full (find the one handler with grep), `../docs/`.
 

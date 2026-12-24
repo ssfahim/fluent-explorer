@@ -1,7 +1,8 @@
 # tests - unit tests
 
 One job: prove the pure parts. `wall-layout.test.js` covers the layout and saved-list rules;
-`wall-worker.test.js` composes real (made-up) pictures with `sharp`.
+`wall-worker.test.js` composes real (made-up) pictures with `sharp`; `mounts.test.js` covers the
+private mount points (symlinks refused, names kept inside the folder, `/proc/mounts` parsing).
 
 ## Inputs
 - Working (this run): the test for the file you changed
