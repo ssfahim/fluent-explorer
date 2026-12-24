@@ -93,4 +93,18 @@ function wallMove(list, p, before) {
   return out;
 }
 
-module.exports = { wallLayout, compositions, wallOrder, wallHomeDir, wallAdd, wallSavedMerge, wallMove };
+// A batch (the wallpaper window's Stage) moved together, in its own order, to just before
+// `before` (null, unknown, or one of the batch: the first one after it that is not; else the end).
+// Pictures not in the list are ignored; nothing is added or lost.
+function wallMoveMany(list, batch, before) {
+  const set = new Set(), take = [];
+  for (const p of batch || []) if (list.includes(p) && !set.has(p)) { set.add(p); take.push(p); }
+  if (!take.length) return list.slice();
+  let anchor = before;
+  if (anchor != null && set.has(anchor)) { const i = list.indexOf(anchor); anchor = list.slice(i).find(x => !set.has(x)) ?? null; }
+  const out = list.filter(x => !set.has(x)), i = anchor == null ? -1 : out.indexOf(anchor);
+  out.splice(i < 0 ? out.length : i, 0, ...take);
+  return out;
+}
+
+module.exports = { wallLayout, compositions, wallOrder, wallHomeDir, wallAdd, wallSavedMerge, wallMove, wallMoveMany };

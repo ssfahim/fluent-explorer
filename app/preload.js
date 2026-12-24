@@ -112,6 +112,7 @@ contextBridge.exposeInMainWorld('api', {
   wallRecentRemove: id => ipcRenderer.invoke('wall:recentRemove', id),
   wallStep: dir => ipcRenderer.invoke('wall:step', dir),
   wallSavedMove: (p, before) => ipcRenderer.invoke('wall:savedMove', p, before),
+  wallSavedMoveMany: (batch, before) => ipcRenderer.invoke('wall:savedMoveMany', batch, before),
   wallEditorShow: () => ipcRenderer.invoke('wall:editorShow'),
   openSource: p => ipcRenderer.invoke('src:open', p),
   onWallState: cb => ipcRenderer.on('wall:state', (_, st) => cb(st)),

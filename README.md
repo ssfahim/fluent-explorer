@@ -137,6 +137,9 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   you want, to put it on; drag one among the others to sort the list, and it stays sorted.
   The pictures on the wallpaper are in the saved list too, in their place, tagged "On wallpaper ·
   N": take one off the wallpaper and it stays right there, so the order never breaks.
+  **The Stage** gathers pictures from anywhere in the saved list (⊕ on a picture, or drag it onto
+  the Stage), then puts them all at one place, side by side in the order gathered: drag
+  **⠿ Move all** into the list, or **Put first** / **Put last**.
   **Full-page sorting** (bottom left) makes the whole window scroll like a document, every saved
   picture at full height, for sorting a long list; dragging near the top or bottom scrolls by
   itself. **Done sorting** goes back.

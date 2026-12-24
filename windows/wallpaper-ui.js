@@ -22,6 +22,16 @@
 .wall-saved{--ts:120px;flex:1;min-height:120px;overflow:auto;padding:2px;margin:0 -2px 12px;align-content:flex-start}.wall-saved.drop,.wall-strip.drop{outline:2px dashed #0078d4;outline-offset:2px;border-radius:6px}
 .wall-saved .wall-th{width:var(--ts);height:var(--ts)}
 .wall-th.before{box-shadow:-5px 0 0 #0078d4}
+.wall-tray{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin:0 0 10px;border:1px dashed rgba(240,160,32,.55);border-radius:8px;background:#232019}
+.wall-tray.drop{outline:2px solid #f0a020;outline-offset:1px}.wall-tray>b{font-weight:600;color:#f0c060}
+.wall-tray .hint{color:rgba(255,255,255,.55);font-size:12px}.wall-tray .pics{display:flex;gap:6px;flex-wrap:wrap;flex:1;min-width:0}
+.wall-tray .sth{position:relative;width:56px;height:56px;border-radius:5px;overflow:hidden;background:#111;cursor:pointer;outline:1px solid rgba(240,160,32,.6)}
+.wall-tray .sth img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.wall-q .wall-tray .sth button{position:absolute;top:1px;right:1px;width:18px;height:18px;padding:0;border-radius:50%;background:rgba(0,0,0,.75);font-size:12px;line-height:18px}
+.wall-q .wall-tray .grip{cursor:grab;touch-action:none;background:#7a5208}.wall-q .wall-tray .grip:hover{background:#a06c0a}
+.wall-pv.page .wall-tray{position:sticky;top:0;z-index:3}
+.wall-th.staged{outline:2px dashed #f0a020;outline-offset:-2px}
+.wall-q .wall-th button.stg{right:auto;left:2px;font-size:14px}.wall-q .wall-th.staged button.stg{background:#f0a020;color:#000}
 .wall-pv.page{overflow:auto}.wall-pv.page .wall-bd{flex:none;min-height:auto}.wall-pv.page .wall-saved{flex:none;overflow:visible;min-height:0}
 .wall-pv.page .wall-bd>.row{position:sticky;bottom:0;z-index:4;background:#1c1c1c;margin:0 -18px -14px;padding:10px 18px 12px;border-top:1px solid rgba(255,255,255,.08)}
 .wall-q .row .wall-pg{margin-right:auto}
@@ -296,6 +306,7 @@
   // to drop it from the list. ＋ adds pictures from anywhere; Ctrl+click shows one full size.
   // Each change to the wallpaper makes it again, keeping every drag and zoom; sorting the saved
   // ones does not. Pointer events, not HTML drag and drop: a window treats a drop as files arriving.
+  let stage = []; // the Stage: pictures gathered to be placed together (kept while the window is open)
   const aside = r => { const k = (r.pics || []).filter(p => !p.on).length; return k ? `, ${k} saved for later` : ''; };
   const SIZE_KEY = 'wallThumbSize';
   function strip(q, r) {
@@ -306,7 +317,7 @@
     const seq = (r.saved || pics.filter(p => !p.on).map(p => p.path)).slice();
     for (const p of order) if (!seq.includes(p)) seq.unshift(p); // never missing from the list
     lbList = seq; // Ctrl+click: ← → go through these, in this order
-    const row = el('div', 'wall-strip'), saved = el('div', 'wall-strip wall-saved');
+    const row = el('div', 'wall-strip'), saved = el('div', 'wall-strip wall-saved'), tray = el('div', 'wall-tray');
     const size = Math.min(240, Math.max(72, Number(localStorage.getItem(SIZE_KEY)) || 120));
     saved.style.setProperty('--ts', size + 'px');
     // Saved pictures can be thousands: each loads its small thumbnail only when it scrolls into view.
@@ -351,7 +362,7 @@
     // One drag routine for both rows: a ghost follows the pointer; `done(e, moved)` decides.
     const dragFrom = (th, path, done, sorting) => e => {
       if (e.button !== 0) return;
-      if (e.ctrlKey || e.metaKey) { e.preventDefault(); lightbox(path); return; }
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); if (path) lightbox(path); return; }
       if (pvBusy) return;
       e.preventDefault(); th.setPointerCapture(e.pointerId);
       const x0 = e.clientX, y0 = e.clientY; let ghost = null, last = null, raf = 0;
@@ -359,6 +370,7 @@
         Object.assign(ghost.style, { left: m.clientX - 42 + 'px', top: m.clientY - 42 + 'px' });
         const inRow = over(row, m), inSaved = over(saved, m);
         row.classList.toggle('drop', inRow); saved.classList.toggle('drop', inSaved && !sorting);
+        tray.classList.toggle('drop', !!path && sorting && over(tray, m));
         mark(sorting && inSaved ? savedBefore(m, th) : null);
       };
       // Near the top or bottom while dragging, it scrolls by itself (faster nearer the edge): the
@@ -383,7 +395,7 @@
       th.onpointerup = th.onpointercancel = u => {
         cancelAnimationFrame(raf); raf = 0; last = null;
         th.onpointermove = th.onpointerup = th.onpointercancel = null;
-        if (ghost) ghost.remove(); th.classList.remove('drag'); row.classList.remove('drop'); saved.classList.remove('drop'); mark(null);
+        if (ghost) ghost.remove(); th.classList.remove('drag'); row.classList.remove('drop'); saved.classList.remove('drop'); tray.classList.remove('drop'); mark(null);
         done(u, !!ghost);
       };
     };
@@ -425,6 +437,7 @@
       };
       th.onpointerdown = dragFrom(th, path, (e, dragged) => {
         if (!dragged) { if (isOn) note(`It’s on the wallpaper (number ${at + 1}): × on it in the row above takes it off, and it stays here`); else putOn(order.length); return; }
+        if (over(tray, e)) { toStage(path, true); return; }
         if (over(row, e)) { putOn(placeIn(e)); return; }
         if (!over(saved, e)) return;
         const b = savedBefore(e, th); // sort: moved here at once, kept in saved.json
@@ -435,15 +448,66 @@
         api.wallSavedMove(path, to).then(x => { if (!x || !x.ok) note('Not moved: ' + ((x && x.error) || 'unknown error')); });
       }, true);
       if (!isOn) xBtn(th, 'Remove it from saved for later', () => recompose(() => api.wallArrange(order, moved, seq.filter(o => o !== path))));
+      const sb = btn('⊕', 'stg', e => { e.stopPropagation(); toStage(path, !stage.includes(path)); });
+      sb.title = 'Put it on the Stage (or take it off), to move it with others'; sb.onpointerdown = e => e.stopPropagation();
+      th.appendChild(sb);
       saved.appendChild(th);
     }
     if (!seq.length) saved.appendChild(el('p', 'wall-sub', 'Nothing saved yet. Drag a picture down here to keep it for later.'));
+    // THE STAGE: gather pictures from anywhere in the list (⊕ on one, or drag it onto the Stage),
+    // then put the whole batch at one place, side by side in the order gathered: drag "Move all"
+    // into the list, or Put first / Put last. Staged pictures stay where they are, marked, until
+    // then. Pinned at the top while the page scrolls.
+    const inSeq = new Set(seq);
+    stage = stage.filter(p => inSeq.has(p));
+    const thOf = p => [...saved.querySelectorAll('.wall-th')].find(t => t.dataset.path === p);
+    function toStage(p, on) {
+      if (on && !stage.includes(p)) stage.push(p); else if (!on) stage = stage.filter(x => x !== p);
+      renderTray();
+    }
+    async function placeBatch(before) {
+      if (!stage.length || pvBusy) return;
+      const batch = stage.slice(), x = await api.wallSavedMoveMany(batch, before);
+      if (!x || !x.ok) { note('Not moved: ' + ((x && x.error) || 'unknown error')); return; }
+      const now = x.saved.filter(p => inSeq.has(p)), els = new Map([...saved.querySelectorAll('.wall-th')].map(t => [t.dataset.path, t]));
+      for (const p of seq) if (!now.includes(p)) now.unshift(p); // one the saved list lacks keeps a place, as strip() gives it
+      seq.splice(0, seq.length, ...now);
+      for (const p of seq) { const t = els.get(p); if (t) saved.appendChild(t); }
+      stage = stage.filter(p => !batch.includes(p)); renderTray(); // added meanwhile: kept
+      note(`Moved ${batch.length} together`);
+      const first = els.get(batch[0]); if (first) first.scrollIntoView({ block: 'center' });
+    }
+    function renderTray() {
+      tray.replaceChildren(el('b', null, `Stage (${stage.length})`));
+      for (const t of saved.querySelectorAll('.wall-th')) {
+        const on = stage.includes(t.dataset.path); t.classList.toggle('staged', on);
+        const b = t.querySelector('button.stg'); if (b) b.textContent = on ? '✓' : '⊕';
+      }
+      if (!stage.length) { tray.appendChild(el('span', 'hint', '⊕ on pictures (or drag them here) to gather similar ones, then move them together')); return; }
+      const box = el('div', 'pics');
+      for (const p of stage) {
+        const s = el('div', 'sth'), img = el('img'), u = thumbs.get(p) || ((byPath.get(p) || {}).url);
+        img.alt = ''; if (u) img.src = u; else api.getThumb(p).then(v => { if (v) { thumbs.set(p, v); img.src = v; } });
+        s.title = p.split('/').pop() + ' — click to find it in the list; Ctrl+click to see it full size';
+        s.onclick = e => { if (e.ctrlKey || e.metaKey) { lightbox(p); return; } const t = thOf(p); if (t) t.scrollIntoView({ block: 'center' }); };
+        const x = btn('×', '', e => { e.stopPropagation(); toStage(p, false); }); x.title = 'Take it off the Stage';
+        s.append(img, x); box.appendChild(s);
+      }
+      const grip = btn('⠿ Move all', 'grip', null);
+      grip.title = 'Drag into the list: they all go there, side by side';
+      grip.onpointerdown = dragFrom(grip, null, (e, dragged) => {
+        if (!dragged || !over(saved, e)) return;
+        const b = savedBefore(e, null); placeBatch(b ? b.dataset.path : null);
+      }, true);
+      tray.append(box, grip, btn('Put first', '', () => placeBatch(seq[0] || null)), btn('Put last', '', () => placeBatch(null)), btn('Clear', '', () => { stage = []; renderTray(); }));
+    }
+    renderTray();
     const head = el('div', 'wall-subrow'), lab = el('label', null, 'Size '), rng = el('input');
     Object.assign(rng, { type: 'range', min: 72, max: 240, step: 8, value: size });
     rng.oninput = () => { saved.style.setProperty('--ts', rng.value + 'px'); try { localStorage.setItem(SIZE_KEY, rng.value); } catch {} };
     lab.appendChild(rng);
     head.append(el('p', 'wall-sub', `Saved for later (${seq.length}${order.length ? `, ${order.length} of them on the wallpaper` : ''}): click or drag one up to put it on · drag among them to sort · the ones on the wallpaper stay here when taken off`), lab);
-    q.append(head, saved);
+    q.append(head, tray, saved);
   }
   // One remake at a time (Shuffle, reorder, ×): Set and S wait for it; a Cancel during it is
   // honoured when it ends.

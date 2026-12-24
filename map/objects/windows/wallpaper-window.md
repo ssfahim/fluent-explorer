@@ -18,6 +18,7 @@ A window of its own so a long saved list has room; closing it cancels the edit. 
 ## Shape
 
 - Mode from `<html data-wall-editor="1">`; editor drawn by `windows/wallpaper-ui.js::showPreview`, pictures by `windows/wallpaper-ui.js::strip`
+- The Stage (gather pictures from anywhere in the saved list, place them together): `windows/wallpaper-ui.js::placeBatch`, via `app/main.js::wall:savedMoveMany` and `workers/wall-layout.js::wallMoveMany`
 - Full-page sorting `windows/wallpaper-ui.js::setPage`; full size `windows/wallpaper-ui.js::lightbox`; Recent / Older-Newer `windows/wallpaper-ui.js::recent`
 - Window: `app/main.js::wallEditorWin` (bounds in [wallpaper-store](../on-disk/wallpaper-store.md))
 

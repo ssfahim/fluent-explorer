@@ -6,6 +6,7 @@
     python3 _tools/harness/drive.py --shot PAGE out.png               # screenshot
     python3 _tools/harness/drive.py --click PAGE 'css selector'       # a real mouse click on it
     python3 _tools/harness/drive.py --click PAGE 'css selector' right # a right-click (context menu)
+    python3 _tools/harness/drive.py --drag PAGE 'from sel' 'to sel' [left|right]  # a real drag (drop on the left/right half)
     python3 _tools/harness/drive.py --key PAGE F2 [ctrl,shift]        # a real key press
     python3 _tools/harness/drive.py --type PAGE 'some text'           # typed into the focused field
 
@@ -49,17 +50,34 @@ def key(t, name, mods):
     if text:
         call(t, 'Input.insertText', {'text': text})
 
-def click(t, selector, button='left'):
-    m = call(t, 'Runtime.evaluate', {'expression': f'(()=>{{const e=document.querySelector({json.dumps(selector)});if(!e)return null;e.scrollIntoView({{block:"center"}});const b=e.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2]}})()', 'returnByValue': True})
-    xy = m.get('result', {}).get('result', {}).get('value')
+def where(t, selector, side='mid', scroll=True):
+    fx = {'left': 0.15, 'right': 0.85}.get(side, 0.5)
+    js = f'(()=>{{const e=document.querySelector({json.dumps(selector)});if(!e)return null;{"e.scrollIntoView({block:\"center\"});" if scroll else ""}const b=e.getBoundingClientRect();return [b.left+b.width*{fx},b.top+b.height/2]}})()'
+    xy = call(t, 'Runtime.evaluate', {'expression': js, 'returnByValue': True}).get('result', {}).get('result', {}).get('value')
     if not xy:
         sys.exit(f'nothing matches {selector}')
+    return xy
+
+def drag(t, a, b, side='left'):
+    x0, y0 = where(t, a)
+    mouse = lambda typ, x, y, **k: call(t, 'Input.dispatchMouseEvent', {'type': typ, 'x': x, 'y': y, 'button': 'left', **k})
+    mouse('mouseMoved', x0, y0); mouse('mousePressed', x0, y0, clickCount=1, buttons=1)
+    x1, y1 = where(t, b, side, scroll=False)
+    for i in range(1, 13):
+        mouse('mouseMoved', x0 + (x1 - x0) * i / 12, y0 + (y1 - y0) * i / 12, buttons=1)
+        time.sleep(0.03)
+    mouse('mouseReleased', x1, y1, clickCount=1)
+
+def click(t, selector, button='left'):
+    xy = where(t, selector)
     for typ in ('mouseMoved', 'mousePressed', 'mouseReleased'):
         call(t, 'Input.dispatchMouseEvent', {'type': typ, 'x': xy[0], 'y': xy[1], 'button': button, 'clickCount': 1})
 
 def main(argv):
     if argv[:1] == ['--click']:
         click(page(argv[1]), argv[2], argv[3] if len(argv) > 3 else 'left'); print('clicked'); return 0
+    if argv[:1] == ['--drag']:
+        drag(page(argv[1]), argv[2], argv[3], argv[4] if len(argv) > 4 else 'left'); print('dragged'); return 0
     if argv[:1] == ['--key']:
         key(page(argv[1]), argv[2], argv[3].split(',') if len(argv) > 3 else []); print('pressed'); return 0
     if argv[:1] == ['--type']:

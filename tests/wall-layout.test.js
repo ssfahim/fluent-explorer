@@ -84,3 +84,21 @@ test('a saved picture dragged in the list goes just before the one it was droppe
 test('pictures already saved keep the place they were sorted to when set aside again', () => {
   assert.deepStrictEqual(wallSavedMerge(['/a', '/b', '/c'], ['/c', '/b', '/n'], [], 10), ['/n', '/a', '/b', '/c']);
 });
+const { wallMoveMany } = require('../workers/wall-layout');
+test('a staged batch moves together, in its own order, before the one it is dropped on', () => {
+  const L = ['/a', '/b', '/c', '/d', '/e', '/f'];
+  assert.deepStrictEqual(wallMoveMany(L, ['/e', '/b'], '/a'), ['/e', '/b', '/a', '/c', '/d', '/f']);
+  assert.deepStrictEqual(wallMoveMany(L, ['/a', '/c'], '/f'), ['/b', '/d', '/e', '/a', '/c', '/f']);
+  assert.deepStrictEqual(wallMoveMany(L, ['/b', '/d'], null), ['/a', '/c', '/e', '/f', '/b', '/d']); // to the end
+});
+test('dropped onto one of its own: lands before the next picture that is not staged', () => {
+  const L = ['/a', '/b', '/c', '/d'];
+  assert.deepStrictEqual(wallMoveMany(L, ['/b', '/c'], '/b'), ['/a', '/b', '/c', '/d']);
+  assert.deepStrictEqual(wallMoveMany(L, ['/d', '/a'], '/d'), ['/b', '/c', '/d', '/a']);
+});
+test('unknown or repeated pictures are ignored; nothing is added or lost', () => {
+  const L = ['/a', '/b', '/c'];
+  assert.deepStrictEqual(wallMoveMany(L, ['/x', '/c', '/c'], '/a'), ['/c', '/a', '/b']);
+  assert.deepStrictEqual(wallMoveMany(L, [], '/a'), L);
+  assert.deepStrictEqual(wallMoveMany(L, ['/b'], '/zz'), ['/a', '/c', '/b']);
+});

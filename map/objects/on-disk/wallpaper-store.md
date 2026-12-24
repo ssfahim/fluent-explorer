@@ -19,7 +19,7 @@ Every wallpaper set is kept as a file of its own (`wall-<ms>.jpg`, a new name ea
 
 - `wall-<ms>.jpg` the wallpapers; `preview-<ms>.jpg` the one being edited (deleted on Set/Cancel)
 - `history.json` `app/main.js::WALL_HIST`: `[{file, paths, pool, focus, t}]`, read and written one at a time by `app/main.js::wallHistory`
-- `saved.json` `app/main.js::WALL_SAVED`: `{paths}` newest first, up to 2000, by `app/main.js::wallSaved`; sorting by `app/main.js::wall:savedMove`
+- `saved.json` `app/main.js::WALL_SAVED`: `{paths}` newest first, up to 2000, by `app/main.js::wallSaved`; sorting by `app/main.js::wall:savedMove` (one) and `app/main.js::wall:savedMoveMany` (the Stage's batch)
 - `editor-window.json` `app/main.js::WALL_WIN`: the wallpaper window's bounds
 - All files 0600
 
