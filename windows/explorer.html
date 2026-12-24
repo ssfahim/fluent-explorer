@@ -154,6 +154,31 @@ function selectBy(what){const t=ct();if(!t)return;const F=t.filtered;
   syncSelectionCSS(focusedPane());}
 const SELECT_ITEMS=()=>[['Select all',()=>selectBy('all')],['Select none',()=>selectBy('none')],['Invert selection',()=>selectBy('invert')],'-',
   ['Select all pictures',()=>selectBy('pictures')],['Select all videos',()=>selectBy('videos')],['Select all documents',()=>selectBy('documents')]];
+// COMMANDS from scripts, voice control and agents (fluent-explorer --cmd ...; app/cmd.js →
+// main's private socket → here). Each returns plain data; nothing here runs text it was sent.
+async function fxCmd(cmd,args){const pane=focusedPane(),t=ct();args=Array.isArray(args)?args.map(String):[];
+  const byName=n=>t.filtered.find(e=>e.name===n);
+  const state=()=>({ok:1,path:ct().path,items:ct().filtered.map(e=>({name:e.name,kind:kindOf(e)})),selected:[...ct().sel]});
+  switch(cmd){
+    case 'state':return state();
+    case 'open':openFolderTab(args[0]); // then as wait-loaded
+    case 'wait-loaded':{const n=x=>String(x||'').replace(/\/+$/,'')||'/';for(let i=0;i<150;i++){if(n(ct().path)===n(args[0])&&!focusedPane().el.querySelector('.loading')&&!ct()._loading)return state();await new Promise(r=>setTimeout(r,100))}return{...state(),ok:0,error:'still loading'}}
+    case 'select':{const want=[],missing=[];for(const a of args){const n=a.includes('/')?a.slice(a.lastIndexOf('/')+1):a,dir=a.includes('/')?(a.slice(0,a.lastIndexOf('/'))||'/'):null;
+        if(dir&&dir!==ct().path){await nav(dir);for(let i=0;i<50&&!ct().filtered.length;i++)await new Promise(r=>setTimeout(r,100))}
+        if(ct().filtered.some(e=>e.name===n))want.push(n);else missing.push(a)}
+      ct().sel=new Set(want);syncSelectionCSS(focusedPane());const i=ct().filtered.findIndex(e=>e.name===want[0]);if(i>=0)showItem(focusedPane(),i);
+      return {...state(),...(missing.length?{missing}:{})}}
+    case 'select-type':if(!['pictures','videos','documents'].includes(args[0]))return{ok:0,error:'select-type: pictures, videos or documents'};selectBy(args[0]);return state();
+    case 'select-all':selectBy('all');return state();
+    case 'select-none':selectBy('none');return state();
+    case 'new-folder':{const r=await api.newFolder(t.path);if(!r||!r.ok)return{ok:0,error:(r&&r.error)||'failed'};await addEntries([r.path]);t.sel=new Set([r.name]);syncSelectionCSS(pane);return{...state(),created:r.name}}
+    case 'rename':{const e=byName(args[0]);if(!e||!args[1])return{ok:0,error:'rename <name> <new name>'};const r=await api.smartRename(e.path,args[1]);
+      if(r&&r.exists)return{ok:0,error:'“'+args[1]+'” already exists'};if(!r||!r.ok)return{ok:0,error:(r&&r.error)||'failed'};await loadDir();return state()}
+    case 'copy':if(!t.sel.size)return{ok:0,error:'nothing selected'};await copySel();return{ok:1,copied:[...t.sel]};
+    case 'cut':if(!t.sel.size)return{ok:0,error:'nothing selected'};await cutSel();return{ok:1,cut:[...t.sel]};
+    case 'paste':await pasteHere();return state();
+    default:return{ok:0,error:'unknown command: '+cmd+' (state, open, select, select-type, select-all, select-none, new-folder, rename, copy, cut, paste)'};
+  }}
 function showSelectMenu(btn){const b=btn.getBoundingClientRect(),m=fillCtx(SELECT_ITEMS().map(x=>x==='-'?x:[x[0],()=>{hideCtx();x[1]()}]));m.style.left=Math.min(b.left,innerWidth-230)+'px';m.style.top=b.bottom+2+'px'}
 // Select mode: a check box on every item; a plain click toggles that item only.
 let selMode=false;
@@ -406,6 +431,7 @@ function renderTB(){
     <div class="sp"></div>
     <button class="tb" onclick="clearSession()" aria-label="Clear history" title="Clear history & fresh start">🧹</button>
     <button class="tb" onclick="toggleCacheFolder()" aria-label="${isFolderCached()?'Stop caching this folder':'Cache this folder'}" title="Toggle persistent thumb cache for this folder">${isFolderCached()?'📌 Cached':'📌 Cache'}</button>
+    <button class="tb" onclick="showShortcuts()" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)">⌨</button>
     <button class="tb" onclick="toggleTheme()" aria-label="${settings.theme==='dark'?'Light theme':'Dark theme'}" title="Theme">${settings.theme==='dark'?'☀️':'🌙'}</button>`;
 }
 function isFolderCached(){return memory.cachedFolders&&memory.cachedFolders.includes(ct()?.path)}
@@ -526,10 +552,10 @@ async function loadDirInto(pane){
   // ONE LOAD AT A TIME PER TAB. A big folder arrives 500 entries per page; reloading it while
   // pages were still coming let the OLD load keep appending to the NEW list (1200 files showed
   // as 1900). Each load gets a token; a page from a load that is no longer current is dropped.
-  const tok=t._loadTok=(t._loadTok||0)+1, dir=t.path;
+  const tok=t._loadTok=(t._loadTok||0)+1, dir=t.path; t._loading=true; // until the last page is in
   const r=await api.readdirPaged(dir, 0, 500);
   if(tok!==t._loadTok) return;
-  if(!r.ok){el.innerHTML=`<div class="empty"><div class="big">⚠️</div><div>${escAttr(r.error)}</div></div>`;return}
+  if(!r.ok){t._loading=false;el.innerHTML=`<div class="empty"><div class="big">⚠️</div><div>${escAttr(r.error)}</div></div>`;return}
 
   t.entries=r.entries;
 
@@ -543,13 +569,13 @@ async function loadDirInto(pane){
         t.entries=t.entries.concat(r2.entries);
         offset+=500;
         if(r2.hasMore) setTimeout(loadMore, 50);
-        else { sortEnt(t); filterEnt(pane); }
-      }
+        else { sortEnt(t); filterEnt(pane); t._loading=false; }
+      } else t._loading=false;
     };
     sortEnt(t); filterEnt(pane);
     setTimeout(loadMore, 100);
   } else {
-    sortEnt(t); filterEnt(pane);
+    sortEnt(t); filterEnt(pane); t._loading=false;
   }
 
   if(memory.cachedFolders&&memory.cachedFolders.includes(t.path)){
@@ -1198,6 +1224,7 @@ async function showOpenWith(p){
 let fxIsFS=false;
 if(window.api&&window.api.onFullScreen) window.api.onFullScreen(on=>{ fxIsFS=on; document.body.classList.toggle('fs',on); });
 document.addEventListener('keydown',e=>{
+  if(e.key==='F1'){e.preventDefault();showShortcuts();return;}
   if(e.key==='F11'){ e.preventDefault(); if(window.api&&api.winToggleFullScreen)api.winToggleFullScreen(); return; }
   if(e.key==='Escape'&&fxIsFS){ if(window.api&&api.winSetFullScreen)api.winSetFullScreen(false); return; }
   if(document.querySelector('.modal-bg'))return;
@@ -1242,6 +1269,13 @@ document.addEventListener('keydown',e=>{
   // Type-ahead: typing letters jumps to the first matching file
   if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&e.key&&e.key.length===1){ typeAhead(e.key); }
 });
+// F1: every keyboard shortcut, in one place.
+function showShortcuts(){fxDialog({title:'Keyboard shortcuts',ok:'Close',cancel:null,mono:true,message:[
+  ['Enter','Open'],['Ctrl+C / Ctrl+X / Ctrl+V','Copy / Cut / Paste'],['Delete','Move to Trash (Shift+Delete: delete for good)'],['F2','Rename'],['Ctrl+Shift+N','New folder'],
+  ['Alt+Left / Backspace','Back'],['Alt+Right','Forward'],['Alt+Up','Up'],['Ctrl+L','Type a path'],['Ctrl+F','Search'],
+  ['Ctrl+A','Select all (what is shown)'],['Arrows, Shift+arrows','Move, select a range'],['Ctrl+arrows','Move without changing the selection'],
+  ['Space / Ctrl+Space','Pick or unpick the item at the cursor'],['Home / End','First / last item'],['Ctrl+T / Ctrl+W','New tab / close tab'],
+  ['F5 / Ctrl+R','Refresh'],['F6','Other pane (split view)'],['F11','Full screen'],['F1','This list']].map(([k,v])=>k.padEnd(26)+v).join('\n')})}
 let taBuf='', taTmr=null;
 function typeAhead(ch){
   clearTimeout(taTmr); taBuf+=ch.toLowerCase(); taTmr=setTimeout(()=>{taBuf='';},900);

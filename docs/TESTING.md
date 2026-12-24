@@ -8,6 +8,14 @@
 
 Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.31.0 — Command line for scripts and agents; F1 shortcuts
+
+- [ ] `fluent-explorer --cmd state`: JSON with the open folder, its items (name, kind) and the selection; exit 0. With Fluent closed: "not running", exit 1.
+- [ ] `--cmd open <folder>` (waits until it has loaded), `select a.jpg b.jpg` (missing ones listed), `select-type pictures`, `new-folder`, `rename <old> <new>` (a `/` refused), `copy` / `paste`.
+- [ ] `fluent-explorer --select-type videos` and `fluent-explorer --select a.jpg b.jpg` do the same as their `--cmd`; `fluent-explorer --select /a/path.jpg` still reveals it as before.
+- [ ] The socket `$XDG_RUNTIME_DIR/fluent-explorer.sock` is mode 600; no TCP port is opened.
+- [ ] F1 (or ⌨ in the toolbar): the keyboard shortcuts.
+
 ## v1.30.0 — Accessibility names; picking without held keys; virtual list
 
 - [ ] `FX_A11Y=1 bash _tools/harness/harness.sh start`, then `harness.sh a11y`: app "Fluent Explorer", window "Fluent Explorer - <folder>", list "Files in <folder>" with items "<name>, <kind>", every button and drop-down named, no emoji in names, none unnamed. Selecting shows SELECTED. `a11y --do 'New folder'` makes a folder.

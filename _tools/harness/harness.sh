@@ -7,6 +7,7 @@
 #   python3 _tools/harness/drive.py explorer 'return document.title'
 #   bash _tools/harness/harness.sh shot wallpaper out.png
 #   FX_A11Y=1 ... start, then: bash _tools/harness/harness.sh a11y   # what screen readers / agents see
+#   bash _tools/harness/harness.sh cmd state             # fluent-explorer --cmd, against the copy
 #   bash _tools/harness/harness.sh run /some/folder      # a second launch into the running copy
 #   bash _tools/harness/harness.sh stop                  # kills it (by PID) and deletes the copy
 #
@@ -78,6 +79,7 @@ G
       timeout 20 "$INSTALL/node_modules/electron/dist/electron" main.js --no-sandbox "$@") >> "$R/log.txt" 2>&1 < /dev/null
     echo "ran: $*" ;;
   shot) python3 "$HERE/drive.py" --shot "${2:?page}" "${3:?out.png}" ;;
+  cmd) shift; FX_CWD="${FX_CWD:-$PWD}" XDG_RUNTIME_DIR="$R/run" node "$R/app/app/cmd.js" --cmd "$@" ;;
   a11y) shift; DBUS_SESSION_BUS_ADDRESS="$(envof DBUS_SESSION_BUS_ADDRESS)" python3 "$HERE/a11y.py" "$@" ;;
   log) tail -"${2:-40}" "$R/log.txt" ;;
   *) sed -n '2,15p' "$0"; exit 64 ;;

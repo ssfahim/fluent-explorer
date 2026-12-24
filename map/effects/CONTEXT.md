@@ -4,6 +4,7 @@
 
 | If you are changing | Open |
 |---|---|
+| `--cmd` and what scripts / agents can ask | [command-socket](../objects/main-process/command-socket.md) |
 | how the app starts, its arguments, `main.js`, the launchers | [launch-and-single-instance](../processes/launch-and-single-instance.md), [user-data-folder](../objects/on-disk/user-data-folder.md) |
 | a call between a page and the main process | [ipc-bridge](../objects/main-process/ipc-bridge.md), then the window card |
 | Explorer: listing, scrolling, tabs, drag and drop, right-click (never assume every tile exists: use `showItem`) | [explorer-window](../objects/windows/explorer-window.md), [settings-and-memory](../objects/on-disk/settings-and-memory.md) (session shape) |
