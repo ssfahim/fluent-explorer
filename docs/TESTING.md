@@ -8,6 +8,13 @@
 
 Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.32.0 — SVG icons (readable with no emoji font)
+
+- [ ] `FX_NO_EMOJI=1 bash _tools/harness/harness.sh start` (only DejaVu, like a fresh container): toolbar, sidebar, address bar and file icons all drawn (no empty boxes); file icons labelled TXT / PDF / ZIP / XLS / AUD / `</>`; right-click menus show words only.
+- [ ] With an emoji font: the same SVG icons; menus keep their emoji.
+- [ ] Every icon size and view (Icons, Details, Tiles); dark theme (icons follow the text colour).
+- [ ] Narrow window: Photos / Wallpapers / Split / Cache show icons only; the toolbar does not scroll.
+
 ## v1.31.0 — Command line for scripts and agents; F1 shortcuts
 
 - [ ] `fluent-explorer --cmd state`: JSON with the open folder, its items (name, kind) and the selection; exit 0. With Fluent closed: "not running", exit 1.

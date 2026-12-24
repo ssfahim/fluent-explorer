@@ -50,3 +50,4 @@ content lives in the folders below. Read a folder's `CONTEXT.md` before changing
 - The worker test needs `sharp`: run tests where the app is installed (`check.sh` finds it).
 - Over AT-SPI the app is named after the PROGRAM (argv[0]), not `app.setName`: the launchers use `exec -a`.
 - Explorer draws only the rows on screen: a tile off screen does not exist until `showItem()` scrolls to it.
+- In explorer.html's one-line functions a `//` comment swallows the rest of the line: put comments on their own line (`check-scripts.js` catches it).

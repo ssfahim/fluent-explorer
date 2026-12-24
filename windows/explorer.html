@@ -14,6 +14,10 @@
 .cur{outline:2px dotted var(--ac);outline-offset:1px}
 #typeFilter{height:28px;margin-left:6px;border:1px solid var(--ibd);border-radius:4px;background:var(--ib);font-size:12px}
 .tb.a{background:var(--abg)}
+.ic{width:1em;height:1em;flex:none;vertical-align:-.15em}.tb .ic,.nb .ic,.vt .ic{width:16px;height:16px}.si .ico .ic{width:16px;height:16px;vertical-align:-3px}
+.tl .ic{width:16px;height:16px}.vt{flex:none}
+@media (max-width:1500px){.tb .lbl{display:none}} /* narrower windows: icons only (their names stay for screen readers) */
+.gi .fi .ic{width:calc(var(--thumb-size)*.85);height:calc(var(--thumb-size)*.85)}.ti .fi .ic{width:36px;height:36px}.li .ln .fi .ic{width:18px;height:18px}.empty .big .ic{width:56px;height:56px;opacity:.6}
 </style>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -119,7 +123,7 @@ body.fs .titlebar{display:none}
 </head>
 <body>
 <div id="app">
-  <div class="titlebar"><div class="tl"><span aria-hidden="true">📁</span><span id="ttl">File Explorer</span></div><div class="wb"><button onclick="api.winMin()" aria-label="Minimize" title="Minimize">─</button><button onclick="api.winMax()" aria-label="Maximize" title="Maximize">□</button><button class="cl" onclick="doClose()" aria-label="Close" title="Close">✕</button></div></div>
+  <div class="titlebar"><div class="tl"><span aria-hidden="true" id="tlIcon"></span><span id="ttl">File Explorer</span></div><div class="wb"><button onclick="api.winMin()" aria-label="Minimize" title="Minimize">─</button><button onclick="api.winMax()" aria-label="Maximize" title="Maximize">□</button><button class="cl" onclick="doClose()" aria-label="Close" title="Close">✕</button></div></div>
   <div class="tabbar" id="tabbar" role="tablist" aria-label="Tabs"></div>
   <div class="toolbar" id="toolbar" role="toolbar" aria-label="Main toolbar"></div>
   <div class="abar" id="abar"></div>
@@ -130,6 +134,7 @@ body.fs .titlebar{display:none}
 <div id="modals"></div>
 <div id="rubberband"></div>
 
+<script src="icons.js"></script>
 <script src="vlist.js"></script>
 <script src="dialog.js"></script>
 <script src="wallpaper-ui.js"></script>
@@ -141,6 +146,7 @@ const KIND_EXT={jpg:'JPEG image',jpeg:'JPEG image',png:'PNG image',gif:'GIF imag
   mp4:'MP4 video',mkv:'MKV video',webm:'WebM video',mov:'MOV video',avi:'AVI video',m4v:'M4V video',pdf:'PDF document',txt:'text document',md:'Markdown document',doc:'Word document',docx:'Word document',odt:'document',
   rtf:'document',xls:'spreadsheet',xlsx:'spreadsheet',ods:'spreadsheet',csv:'CSV file',ppt:'presentation',pptx:'presentation',odp:'presentation',epub:'e-book',zip:'ZIP archive'};
 function kindOf(e){if(e.isDirectory)return 'folder';const x=(e.ext||'').toLowerCase();return KIND_EXT[x]||(e.isImage?'image':e.isVideo?'video':x?x.toUpperCase()+' file':'file')}
+const NO_EMOJI=!hasEmojiFont(); // windows/icons.js; menus then show their words only, never empty boxes
 const plainName=s=>String(s||'').replace(/✕/g,'').replace(/^[^\p{L}\p{N}]+/u,'').trim();
 const itemId=(pi,p)=>'item-'+pi+'-'+encodeURIComponent(p).replace(/[!'()*~.]/g,c=>'%'+c.charCodeAt(0).toString(16));
 const DOC_RE=/\.(pdf|txt|md|doc|docx|odt|rtf|xls|xlsx|ods|csv|ppt|pptx|odp|epub)$/i;
@@ -207,14 +213,15 @@ function tabOfPane(pane){return pane?tabs.find(t=>t.id===pane.tabId):undefined}
 function paneOfEl(el){return panes.find(p=>el&&p.wrap.contains(el))}
 function paneIndexOfEl(el){return panes.findIndex(p=>el&&p.wrap.contains(el))}
 
-const ICONS={folder:'📁',txt:'📄',pdf:'📕',doc:'📘',docx:'📘',xls:'📊',xlsx:'📊',csv:'📊',zip:'📦',gz:'📦',tar:'📦','7z':'📦',rar:'📦',deb:'📀',rpm:'📀',appimage:'📀',mp3:'🎵',wav:'🎵',flac:'🎵',ogg:'🎵',aac:'🎵',mp4:'🎬',avi:'🎬',mkv:'🎬',mov:'🎬',webm:'🎬',flv:'🎬',wmv:'🎬',py:'🐍',js:'📜',ts:'📜',html:'🌐',css:'🎨',json:'📋',xml:'📋',md:'📝',sh:'⚙️',conf:'⚙️',log:'📋',default:'📄'};
-function ico(e){return e.isDirectory?ICONS.folder:e.isVideo?'🎬':(ICONS[e.ext]||ICONS.default)}
+
+function ico(e){return FxFileIcon(e)} // windows/icons.js: SVG, readable with no emoji font
 function fmt(b){if(!b)return'—';if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';if(b<1073741824)return(b/1048576).toFixed(1)+' MB';return(b/1073741824).toFixed(1)+' GB'}
 function ct(){return tabOfPane(focusedPane())}
 function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;')}
-function fileCategory(e){if(e.isDirectory)return'📁 Folders';if(e.isImage)return'🖼️ Images';if(e.isVideo)return'🎬 Videos';const d=new Set(['txt','pdf','doc','docx','xls','xlsx','csv','md','json','xml','yaml','yml','html','css']);if(d.has(e.ext))return'📄 Documents';return'📎 Other'}
+function fileCategory(e){if(e.isDirectory)return'Folders';if(e.isImage)return'Images';if(e.isVideo)return'Videos';const d=new Set(['txt','pdf','doc','docx','xls','xlsx','csv','md','json','xml','yaml','yml','html','css']);if(d.has(e.ext))return'Documents';return'Other'}
 
 async function init(){
+  document.getElementById('tlIcon').innerHTML=FxIcon('folder');
   wireSearch(); // install the streaming-search IPC listeners once
   qp=await api.quickPaths();
   settings=await api.loadCfg('settings',{theme:'light'});
@@ -411,15 +418,15 @@ function renderTB(){
   const t=ct()||{vm:'grid',sortBy:'name',sortAsc:true,groupBy:'none'};
   const ar=t.sortAsc?'▲':'▼';
   document.getElementById('toolbar').innerHTML=`
-    <button class="tb" onclick="newFolder()" aria-label="New folder" title="New folder (Ctrl+Shift+N)">📁 New</button><div class="sp"></div>
-    <button class="tb" onclick="cutSel()" aria-label="Cut" title="Cut (Ctrl+X)">✂️</button><button class="tb" onclick="copySel()" aria-label="Copy" title="Copy (Ctrl+C)">📋</button><button class="tb" onclick="pasteHere()" aria-label="Paste" title="Paste (Ctrl+V)">📄 Paste</button>
-    <button class="tb" onclick="renameSel()" aria-label="Rename" title="Rename (F2)">✏️</button><button class="tb" onclick="deleteSel()" aria-label="Delete" title="Move to Trash (Delete)">🗑️</button><div class="sp"></div>
-    <button class="tb${selMode?' a':''}" onclick="toggleSelMode()" aria-label="Select mode" aria-pressed="${selMode}" title="Select mode: check boxes on every item, a click picks or unpicks one">☑ Select</button>
-    <button class="tb" onclick="showSelectMenu(this)" aria-label="Select menu" aria-haspopup="menu" title="Select all, none, invert, or all pictures / videos / documents">▾</button><div class="sp"></div>
-    <button class="tb" onclick="api.openTerminal(ct().path)" aria-label="Open terminal here" title="Open a terminal here">🖥️</button>
-    <button class="tb" onclick="openPhotosGallery()" aria-label="Photos" title="Open this folder in Photos">🖼️ Photos</button>
-    <button class="tb" onclick="Wall.recent()" aria-label="Wallpapers" title="Your wallpaper now, recent ones, or a new one">🌄 Wallpapers</button>
-    <button class="tb${splitOn?' a':''}" onclick="toggleSplit()" aria-label="Split view" aria-pressed="${splitOn}" title="Split view (two panes side by side)">⊟⊟ Split</button><div style="flex:1"></div>
+    <button class="tb" onclick="newFolder()" aria-label="New folder" title="New folder (Ctrl+Shift+N)">${FxIcon('newFolder')} New</button><div class="sp"></div>
+    <button class="tb" onclick="cutSel()" aria-label="Cut" title="Cut (Ctrl+X)">${FxIcon('cut')}</button><button class="tb" onclick="copySel()" aria-label="Copy" title="Copy (Ctrl+C)">${FxIcon('copy')}</button><button class="tb" onclick="pasteHere()" aria-label="Paste" title="Paste (Ctrl+V)">${FxIcon('paste')} Paste</button>
+    <button class="tb" onclick="renameSel()" aria-label="Rename" title="Rename (F2)">${FxIcon('rename')}</button><button class="tb" onclick="deleteSel()" aria-label="Delete" title="Move to Trash (Delete)">${FxIcon('trash')}</button><div class="sp"></div>
+    <button class="tb${selMode?' a':''}" onclick="toggleSelMode()" aria-label="Select mode" aria-pressed="${selMode}" title="Select mode: check boxes on every item, a click picks or unpicks one">${FxIcon('select')} Select</button>
+    <button class="tb" onclick="showSelectMenu(this)" aria-label="Select menu" aria-haspopup="menu" title="Select all, none, invert, or all pictures / videos / documents">${FxIcon('chevronDown')}</button><div class="sp"></div>
+    <button class="tb" onclick="api.openTerminal(ct().path)" aria-label="Open terminal here" title="Open a terminal here">${FxIcon('terminal')}</button>
+    <button class="tb" onclick="openPhotosGallery()" aria-label="Photos" title="Open this folder in Photos">${FxIcon('image')}<span class="lbl"> Photos</span></button>
+    <button class="tb" onclick="Wall.recent()" aria-label="Wallpapers" title="Your wallpaper now, recent ones, or a new one">${FxIcon('wallpaper')}<span class="lbl"> Wallpapers</span></button>
+    <button class="tb${splitOn?' a':''}" onclick="toggleSplit()" aria-label="Split view" aria-pressed="${splitOn}" title="Split view (two panes side by side)">${FxIcon('split')}<span class="lbl"> Split</span></button><div style="flex:1"></div>
     <select id="icon-size" aria-label="Icon size" onchange="setIconSize(this.value)" title="Icon size">
       <option value="sm"${iconSize==='sm'?' selected':''}>Small</option>
       <option value="md"${iconSize==='md'?' selected':''}>Medium</option>
@@ -431,12 +438,12 @@ function renderTB(){
     <button class="tb" onclick="ct().sortAsc=!ct().sortAsc;doSort()" aria-label="${t.sortAsc?'Sort descending':'Sort ascending'}" title="${t.sortAsc?'Ascending: click for descending':'Descending: click for ascending'}">${ar}</button>
     <select id="group-by" aria-label="Group by" title="Group by" onchange="ct().groupBy=this.value;doSort()"><option value="none"${t.groupBy==='none'?' selected':''}>No group</option><option value="type"${t.groupBy==='type'?' selected':''}>Group: Type</option><option value="date"${t.groupBy==='date'?' selected':''}>Group: Date</option></select>
     <div class="sp"></div>
-    <div class="vt" role="group" aria-label="View"><button class="${t.vm==='grid'?'a':''}" onclick="setVM('grid')" aria-label="Icons view" aria-pressed="${t.vm==='grid'}" title="Icons">⊞</button><button class="${t.vm==='list'?'a':''}" onclick="setVM('list')" aria-label="Details view" aria-pressed="${t.vm==='list'}" title="Details">☰</button><button class="${t.vm==='tiles'?'a':''}" onclick="setVM('tiles')" aria-label="Tiles view" aria-pressed="${t.vm==='tiles'}" title="Tiles">⊟</button></div>
+    <div class="vt" role="group" aria-label="View"><button class="${t.vm==='grid'?'a':''}" onclick="setVM('grid')" aria-label="Icons view" aria-pressed="${t.vm==='grid'}" title="Icons">${FxIcon('grid')}</button><button class="${t.vm==='list'?'a':''}" onclick="setVM('list')" aria-label="Details view" aria-pressed="${t.vm==='list'}" title="Details">${FxIcon('list')}</button><button class="${t.vm==='tiles'?'a':''}" onclick="setVM('tiles')" aria-label="Tiles view" aria-pressed="${t.vm==='tiles'}" title="Tiles">${FxIcon('tiles')}</button></div>
     <div class="sp"></div>
-    <button class="tb" onclick="clearSession()" aria-label="Clear history" title="Clear history & fresh start">🧹</button>
-    <button class="tb" onclick="toggleCacheFolder()" aria-label="${isFolderCached()?'Stop caching this folder':'Cache this folder'}" title="Toggle persistent thumb cache for this folder">${isFolderCached()?'📌 Cached':'📌 Cache'}</button>
-    <button class="tb" onclick="showShortcuts()" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)">⌨</button>
-    <button class="tb" onclick="toggleTheme()" aria-label="${settings.theme==='dark'?'Light theme':'Dark theme'}" title="Theme">${settings.theme==='dark'?'☀️':'🌙'}</button>`;
+    <button class="tb" onclick="clearSession()" aria-label="Clear history" title="Clear history & fresh start">${FxIcon('history')}</button>
+    <button class="tb" onclick="toggleCacheFolder()" aria-label="${isFolderCached()?'Stop caching this folder':'Cache this folder'}" title="Toggle persistent thumb cache for this folder">${FxIcon('pin')}<span class="lbl"> ${isFolderCached()?'Cached':'Cache'}</span></button>
+    <button class="tb" onclick="showShortcuts()" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)">${FxIcon('keyboard')}</button>
+    <button class="tb" onclick="toggleTheme()" aria-label="${settings.theme==='dark'?'Light theme':'Dark theme'}" title="Theme">${FxIcon(settings.theme==='dark'?'sun':'moon')}</button>`;
 }
 function isFolderCached(){return memory.cachedFolders&&memory.cachedFolders.includes(ct()?.path)}
 async function toggleCacheFolder(){
@@ -559,7 +566,7 @@ async function loadDirInto(pane){
   const tok=t._loadTok=(t._loadTok||0)+1, dir=t.path; t._loading=true; // until the last page is in
   const r=await api.readdirPaged(dir, 0, 500);
   if(tok!==t._loadTok) return;
-  if(!r.ok){t._loading=false;el.innerHTML=`<div class="empty"><div class="big">⚠️</div><div>${escAttr(r.error)}</div></div>`;return}
+  if(!r.ok){t._loading=false;el.innerHTML=`<div class="empty"><div class="big">${FxIcon('warning')}</div><div>${escAttr(r.error)}</div></div>`;return}
 
   t.entries=r.entries;
 
@@ -597,7 +604,7 @@ async function refreshAllPanes(){
 if(window.api&&window.api.onRefresh) window.api.onRefresh(refreshAllPanes);
 
 // Each › after a folder opens a menu of the folders inside it, like Windows' address bar.
-function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);const sep=d=>`<span class="psep" data-dir="${escAttr(d)}" title="Folders in ${escAttr(d.split('/').pop()||'/')}">›</span>`;let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){ph+=sep(acc||'/');acc+='/'+parts[i];ph+=`<span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}ph+=sep(acc||'/');document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" aria-label="Back" title="Back (Alt+Left)" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" aria-label="Forward" title="Forward (Alt+Right)" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" aria-label="Up" title="Up (Alt+Up)" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" role="group" aria-label="Current folder: ${escAttr(t.path)}" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)">🔍</span><input id="searchBox" aria-label="Search" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div><select id="typeFilter" aria-label="Show" title="Show only pictures, videos or documents (Ctrl+A then selects just those)" onchange="const t=ct();t.typeFilter=this.value;t.sel=new Set();t.cursor=null;t.anchor=null;filterEnt(focusedPane())">${[['all','All'],['pictures','Pictures'],['videos','Videos'],['documents','Documents']].map(([v,l])=>`<option value="${v}"${(t.typeFilter||'all')===v?' selected':''}>${l}</option>`).join('')}</select>`}
+function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);const sep=d=>`<span class="psep" data-dir="${escAttr(d)}" title="Folders in ${escAttr(d.split('/').pop()||'/')}">›</span>`;let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){ph+=sep(acc||'/');acc+='/'+parts[i];ph+=`<span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}ph+=sep(acc||'/');document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" aria-label="Back" title="Back (Alt+Left)" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" aria-label="Forward" title="Forward (Alt+Right)" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" aria-label="Up" title="Up (Alt+Up)" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" role="group" aria-label="Current folder: ${escAttr(t.path)}" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)" aria-hidden="true">${FxIcon('search')}</span><input id="searchBox" aria-label="Search" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div><select id="typeFilter" aria-label="Show" title="Show only pictures, videos or documents (Ctrl+A then selects just those)" onchange="const t=ct();t.typeFilter=this.value;t.sel=new Set();t.cursor=null;t.anchor=null;filterEnt(focusedPane())">${[['all','All'],['pictures','Pictures'],['videos','Videos'],['documents','Documents']].map(([v,l])=>`<option value="${v}"${(t.typeFilter||'all')===v?' selected':''}>${l}</option>`).join('')}</select>`}
 // Enter = search subfolders now (skip the debounce); Escape = clear the search and return to the folder.
 function searchKey(e){
   e.stopPropagation();
@@ -619,7 +626,7 @@ function editAddress(){
   inp.addEventListener('blur',()=>{ setTimeout(()=>{ if(document.getElementById('addrInput'))renderABar(); }, 120); });
 }
 
-function renderSB(){const t=ct(),sb=document.getElementById('sidebar');const quick=[{n:'Home',i:'🏠',p:qp.home},{n:'Desktop',i:'🖥️',p:qp.desktop},{n:'Documents',i:'📄',p:qp.documents},{n:'Downloads',i:'⬇️',p:qp.downloads},{n:'Music',i:'🎵',p:qp.music},{n:'Pictures',i:'🖼️',p:qp.pictures},{n:'Videos',i:'🎬',p:qp.videos},{n:'Trash',i:'🗑️',p:qp.trash}];let h='<div class="st">Quick Access</div>';for(const q of quick)h+=`<div class="si${t.path===q.p?' a':''}" data-path="${escAttr(q.p)}"><span class="ico">${q.i}</span>${q.n}</div>`;h+='<div class="st">Favourites <button onclick="addFav()" aria-label="Add this folder to Favourites" title="Add this folder to Favourites">+</button></div>';for(let i=0;i<bm.favourites.length;i++){const f=bm.favourites[i],n=f.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===f?' a':''}" data-path="${escAttr(f)}"><span class="ico">⭐</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmFav(${i})">✕</span></div>`}h+='<div class="st">Bookmarks <button onclick="addBm()" aria-label="Bookmark this folder" title="Bookmark this folder">+</button></div>';for(let i=0;i<bm.bookmarks.length;i++){const b2=bm.bookmarks[i],n=b2.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===b2?' a':''}" data-path="${escAttr(b2)}"><span class="ico">🔖</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmBmk(${i})">✕</span></div>`}h+='<div class="st">Network <button onclick="showNetDlg()" aria-label="Add a network location" title="Add a network location">+</button></div>';for(let i=0;i<netLoc.locations.length;i++){const nl=netLoc.locations[i];h+=`<div class="si" onclick="mountNet(${i})"><span class="ico">🌐</span>${escAttr(nl.name||nl.host)}<span class="rm" onclick="event.stopPropagation();rmNet(${i})">✕</span></div>`}h+='<div class="st" style="margin-top:8px">System</div>';h+=`<div class="si" data-path="/"><span class="ico">💻</span>Root (/)</div>`;sb.innerHTML=h;
+function renderSB(){const t=ct(),sb=document.getElementById('sidebar');const quick=[{n:'Home',i:FxIcon('home'),p:qp.home},{n:'Desktop',i:FxIcon('desktop'),p:qp.desktop},{n:'Documents',i:FxIcon('documents'),p:qp.documents},{n:'Downloads',i:FxIcon('downloads'),p:qp.downloads},{n:'Music',i:FxIcon('music'),p:qp.music},{n:'Pictures',i:FxIcon('image'),p:qp.pictures},{n:'Videos',i:FxIcon('video'),p:qp.videos},{n:'Trash',i:FxIcon('trash'),p:qp.trash}];let h='<div class="st">Quick Access</div>';for(const q of quick)h+=`<div class="si${t.path===q.p?' a':''}" data-path="${escAttr(q.p)}"><span class="ico">${q.i}</span>${q.n}</div>`;h+='<div class="st">Favourites <button onclick="addFav()" aria-label="Add this folder to Favourites" title="Add this folder to Favourites">+</button></div>';for(let i=0;i<bm.favourites.length;i++){const f=bm.favourites[i],n=f.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===f?' a':''}" data-path="${escAttr(f)}"><span class="ico">${FxIcon('star')}</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmFav(${i})">✕</span></div>`}h+='<div class="st">Bookmarks <button onclick="addBm()" aria-label="Bookmark this folder" title="Bookmark this folder">+</button></div>';for(let i=0;i<bm.bookmarks.length;i++){const b2=bm.bookmarks[i],n=b2.split('/').filter(Boolean).pop()||'/';h+=`<div class="si${t.path===b2?' a':''}" data-path="${escAttr(b2)}"><span class="ico">${FxIcon('bookmark')}</span>${escAttr(n)}<span class="rm" onclick="event.stopPropagation();rmBmk(${i})">✕</span></div>`}h+='<div class="st">Network <button onclick="showNetDlg()" aria-label="Add a network location" title="Add a network location">+</button></div>';for(let i=0;i<netLoc.locations.length;i++){const nl=netLoc.locations[i];h+=`<div class="si" onclick="mountNet(${i})"><span class="ico">${FxIcon('network')}</span>${escAttr(nl.name||nl.host)}<span class="rm" onclick="event.stopPropagation();rmNet(${i})">✕</span></div>`}h+='<div class="st" style="margin-top:8px">System</div>';h+=`<div class="si" data-path="/"><span class="ico">${FxIcon('drive')}</span>Root (/)</div>`;sb.innerHTML=h;
   sb.querySelectorAll('.si').forEach(x=>{x.setAttribute('role','link');x.tabIndex=0;x.setAttribute('aria-label',plainName(x.textContent));x.querySelector('.ico')?.setAttribute('aria-hidden','true');
     const rm=x.querySelector('.rm');if(rm){rm.setAttribute('role','button');rm.setAttribute('aria-label','Remove '+plainName(x.textContent))}
     x.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();x.click()}}})}
@@ -659,7 +666,7 @@ function itemHtml(e,t,pi,idx){
 function buildContent(pane){
   pane=pane||focusedPane();const t=tabOfPane(pane),el=pane.el;if(!t)return;
   const isFocused=(pane===focusedPane());
-  if(!t.filtered.length){pane.v=null;const tf=t.typeFilter||'all',none=t.entries.length&&(tf!=='all'||(t.search||'').trim());el.innerHTML=`<div class="empty"><div class="big">📂</div><div>${none?(tf!=='all'?'No '+tf+' here':'Nothing matches'):'This folder is empty'}</div></div>`;pane.imgMap=new Map();if(isFocused)updStat();return}
+  if(!t.filtered.length){pane.v=null;const tf=t.typeFilter||'all',none=t.entries.length&&(tf!=='all'||(t.search||'').trim());el.innerHTML=`<div class="empty"><div class="big">${FxIcon('folder')}</div><div>${none?(tf!=='all'?'No '+tf+' here':'Nothing matches'):'This folder is empty'}</div></div>`;pane.imgMap=new Map();if(isFocused)updStat();return}
 
   // Group
   let groups;
@@ -1163,7 +1170,7 @@ window.addEventListener('mouseout',e=>{
 function fillCtx(items){const m=document.getElementById('ctx');m.replaceChildren();
   for(const it of items){if(!it)continue;
     if(it==='-'){const d=document.createElement('div');d.className='csp';m.appendChild(d);continue}
-    const b=document.createElement('button');b.className='ci';b.textContent=it[0];b.onclick=it[1];b.setAttribute('role','menuitem');b.setAttribute('aria-label',plainName(it[0]));m.appendChild(b)}
+    const b=document.createElement('button');b.className='ci';b.textContent=NO_EMOJI?plainName(it[0]):it[0];b.onclick=it[1];b.setAttribute('role','menuitem');b.setAttribute('aria-label',plainName(it[0]));m.appendChild(b)}
   m.style.display='block';return m}
 function showCtx(ev,path,isDir,isImage,isVideo){ev.preventDefault();ev.stopPropagation();
 const termDir=isDir?path:ct().path;

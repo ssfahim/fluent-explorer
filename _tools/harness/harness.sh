@@ -14,6 +14,7 @@
 # Needs: xvfb-run, node, python3 with `websocket-client`, and an installed Fluent for its
 # node_modules ($FX_INSTALL, default ~/.local/share/win-explorer). FX_SAVED=N pre-fills N made-up
 # pictures into "Saved for later". FX_A11Y=1 also starts an accessibility bus (AT-SPI) for it.
+# FX_NO_EMOJI=1 gives it only the DejaVu fonts, like a fresh container: no emoji font at all.
 # The copy lives in /tmp/fx-harness-<uid> (made 0700 in one step; refused if someone else's).
 # DevTools listens on 127.0.0.1 only, while a test runs: on a machine shared with other users,
 # they could connect to it then (ponytail: --remote-debugging-pipe or a network namespace if so).
@@ -62,11 +63,18 @@ echo "$3 $4" >> "$f"
 G
     chmod +x "$R/bin/gsettings"
     (cd "$R/app" && NODE_PATH="$INSTALL/node_modules" node "$HERE/fixtures.js" "$R/home" "${FX_SAVED:-0}")
+    FC=()
+    if [ "${FX_NO_EMOJI:-0}" = 1 ]; then
+      # Only DejaVu, as on a fresh Ubuntu container: no emoji font at all.
+      printf '%s\n' '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>' \
+        '<dir>/usr/share/fonts/truetype/dejavu</dir>' "<cachedir>$R/fc-cache</cachedir></fontconfig>" > "$R/fonts.conf"
+      FC=(FONTCONFIG_FILE="$R/fonts.conf")
+    fi
     # Started as "Fluent Explorer", like the real launcher (the name agents see over AT-SPI).
     LAUNCH=(xvfb-run -a -s "-screen 0 1600x1000x24" bash -c 'exec -a "$0" "$@"' "$R/app/Fluent Explorer" "$INSTALL/node_modules/electron/dist/electron" main.js --no-sandbox --remote-debugging-port="$CDP" "$@")
     [ "${FX_A11Y:-0}" = 1 ] && LAUNCH=(dbus-run-session -- bash -c '/usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1; /usr/libexec/at-spi2-registryd & sleep 1; exec "$@"' _ "${LAUNCH[@]}")
     # Fully detached: it must not keep this script's output open (a pipe reading it would wait forever).
-    (cd "$R/app" && exec setsid env -i PATH="$R/bin:$PATH" HOME="$R/home" XDG_RUNTIME_DIR="$R/run" LANG="${LANG:-C.UTF-8}" \
+    (cd "$R/app" && exec setsid env -i PATH="$R/bin:$PATH" HOME="$R/home" XDG_RUNTIME_DIR="$R/run" LANG="${LANG:-C.UTF-8}" "${FC[@]}" \
       nohup "${LAUNCH[@]}") > "$R/log.txt" 2>&1 < /dev/null &
     for _ in $(seq 1 60); do
       curl -s -m 2 "127.0.0.1:$CDP/json" 2>/dev/null | grep -q '"type": "page"' && { sleep 3; echo "started: $R (DevTools 127.0.0.1:$CDP)"; exit 0; }
