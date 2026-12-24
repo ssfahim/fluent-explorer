@@ -8,6 +8,12 @@
 
 Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.27.1 — Network shares mounted in a private folder
+
+- [ ] Open a saved SMB location: it mounts under `$XDG_RUNTIME_DIR/winex-mounts/` (folder 0700), not `/tmp`; the saved location remembers the new path. A share still mounted at an old `/tmp/winex-*` path is reused, not mounted twice.
+- [ ] NFS the same (`nfs-<host>-<export>`). A symlink planted at the mount point: "refusing an unsafe mount point", nothing mounted.
+- [ ] `node --test tests/mounts.test.js` passes.
+
 ## v1.27.0 — Files in folders (ICM layout), nothing moved on disk
 
 - [ ] After `./install.sh`: Explorer, Photos (menu and `fluent-explorer --photos-reuse`), and the wallpaper window open as before; `~/.local/share/win-explorer` has `app/ windows/ workers/ assets/`, `main.js` on top, old loose files in `.before-folders/`.

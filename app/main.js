@@ -1760,15 +1760,37 @@ function runProc(cmd, args, ms) {
   });
 }
 
+// Mount points are made by app/mounts.js: a private 0700 folder of this user's, never /tmp. A share
+// that is already mounted (by an earlier session, even at an old /tmp path) is reused as it is.
+const { mountDir, privateMountPoint, reusableMounts } = require('./mounts');
+function readMounts() { try { return fs.readFileSync('/proc/mounts', 'utf8'); } catch { return ''; } }
+// access() on a mount whose server has gone can block for good: give up after `ms`.
+const accessWithin = (p, ms) => Promise.race([fs.promises.access(p).then(() => true, () => false), new Promise(r => setTimeout(() => r(false), ms))]);
+// A mount of this share that this user may reuse (see reusableMounts), if it still answers.
+async function mountedAlready(kind, loc) {
+  const pts = reusableMounts(readMounts(), { kind, host: loc.host, share: loc.share, uid: process.getuid(), user: loc.user || '', dir: mountDir() });
+  for (const mp of pts) if (await accessWithin(mp, 3000)) return mp;
+  return null;
+}
+// The private mount point for a share: { point, mounted } or { error }.
+async function mountPointFor(kind, loc) {
+  try { return await privateMountPoint(mountDir(), kind, loc.host, loc.share, process.getuid(), readMounts()); }
+  catch (e) { return { error: 'Could not make a safe place to mount the share: ' + e.message }; }
+}
+
 // PRIMARY backend: kernel mount.cifs (real path, fast, full SMB3/sec control). Credentials go through
 // a 600 file (never argv). We try dialects high→low so the server picks what it supports, emulating
 // Windows' auto-negotiation (a hardcoded vers=3.0 fails on servers that only accept 3.1.1 or 2.1).
 async function mountCifs(loc) {
-  if (!hasCmd('mount.cifs')) return { ok: 0, code: 'nocifs', error: 'cifs-utils is not installed (sudo apt install cifs-utils).' };
   const host = loc.host, share = loc.share, guest = !loc.user;
+  const was = await mountedAlready('smb', loc);
+  if (was) return { ok: 1, mountPath: was, via: 'cifs-existing' };
+  if (!hasCmd('mount.cifs')) return { ok: 0, code: 'nocifs', error: 'cifs-utils is not installed (sudo apt install cifs-utils).' };
   const uid = process.getuid(), gid = process.getgid();
-  const mountPoint = `/tmp/winex-smb-${host}-${share.replace(/[^a-zA-Z0-9]/g, '_')}`;
-  try { fs.mkdirSync(mountPoint, { recursive: true }); } catch {}
+  const mp = await mountPointFor('smb', loc);
+  if (mp.error) return { ok: 0, code: 'unsafe', error: mp.error };
+  if (mp.mounted) return { ok: 1, mountPath: mp.point, via: 'cifs-existing' };
+  const mountPoint = mp.point;
   const perf = `uid=${uid},gid=${gid},iocharset=utf8,cache=loose,actimeo=30,rsize=1048576,wsize=1048576`;
 
   return withCredsFile(loc.user, loc.pass, loc.domain || 'WORKGROUP', async credfile => {
@@ -1857,8 +1879,15 @@ ipcMain.handle('net:mount', async (_, loc) => {
   if (loc.type === 'smb') return mountSmb(loc);
 
   if (loc.type === 'nfs') {
-    const mountPoint = `/tmp/winex-nfs-${String(loc.host).replace(/[^a-zA-Z0-9.-]/g, '_')}-${(loc.share||'').replace(/[^a-zA-Z0-9]/g, '_')}`;
-    try { fs.mkdirSync(mountPoint, { recursive: true }); } catch {}
+    if (!loc.host || !loc.share) return { ok: 0, error: 'A server and an export path are required.' };
+    // Offline first: touching a mount whose server is gone can hang.
+    if (!await tcpProbe(loc.host, 2049, 3000)) return { ok: 0, code: 'offline', error: `Can't reach ${loc.host}. The server may be offline, or NFS (port 2049) is blocked.` };
+    const was = await mountedAlready('nfs', loc);
+    if (was) return { ok: 1, mountPath: was };
+    const mp = await mountPointFor('nfs', loc);
+    if (mp.error) return { ok: 0, error: mp.error };
+    if (mp.mounted) return { ok: 1, mountPath: mp.point };
+    const mountPoint = mp.point;
     return new Promise(resolve => {
       execFile('mount', ['-t', 'nfs', `${loc.host}:${loc.share}`, mountPoint], { timeout: 15000 }, (err) => {
         if (!err) resolve({ ok: 1, mountPath: mountPoint });
