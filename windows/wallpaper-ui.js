@@ -470,9 +470,10 @@
       const batch = stage.slice(), x = await api.wallSavedMoveMany(batch, before);
       if (!x || !x.ok) { note('Not moved: ' + ((x && x.error) || 'unknown error')); return; }
       const now = x.saved.filter(p => inSeq.has(p)), els = new Map([...saved.querySelectorAll('.wall-th')].map(t => [t.dataset.path, t]));
+      for (const p of seq) if (!now.includes(p)) now.unshift(p); // one the saved list lacks keeps a place, as strip() gives it
       seq.splice(0, seq.length, ...now);
       for (const p of seq) { const t = els.get(p); if (t) saved.appendChild(t); }
-      stage = []; renderTray();
+      stage = stage.filter(p => !batch.includes(p)); renderTray(); // added meanwhile: kept
       note(`Moved ${batch.length} together`);
       const first = els.get(batch[0]); if (first) first.scrollIntoView({ block: 'center' });
     }
