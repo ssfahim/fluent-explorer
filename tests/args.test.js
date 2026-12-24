@@ -6,6 +6,7 @@ const { positional, launchRequest } = require('../app/args');
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'args-test-'));
 fs.mkdirSync(path.join(base, 'Pics')); fs.writeFileSync(path.join(base, 'Pics', 'a.jpg'), '');
+test.after(() => fs.rmSync(base, { recursive: true, force: true }));
 
 test('flags and their values are not taken for paths', () => {
   assert.deepStrictEqual(positional(['--select', '/x.jpg', '--no-sandbox', '--remote-debugging-port=9', '/dir', '--fresh']), ['/dir']);
@@ -29,6 +30,11 @@ test('missing paths, other URLs and nothing at all ask for nothing', () => {
   assert.deepStrictEqual(launchRequest(['smb://srv/share']), { open: null, reveal: null, fresh: false });
   assert.deepStrictEqual(launchRequest([]), { open: null, reveal: null, fresh: false });
   assert.deepStrictEqual(launchRequest(['--fresh']), { open: null, reveal: null, fresh: true });
+});
+
+test('relative paths mean the caller\'s folder (FX_CWD), not where the launcher moved to', () => {
+  process.env.FX_CWD = base;
+  try { assert.strictEqual(launchRequest(['Pics']).open, path.join(base, 'Pics')); } finally { delete process.env.FX_CWD; }
 });
 
 test('~ means the home folder', () => {

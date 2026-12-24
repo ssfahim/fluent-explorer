@@ -173,8 +173,8 @@ async function init(){
 
   // Create the tab objects to restore. Session tabs may be rich objects {path,hist,hi,vm}
   // (current format) or bare path strings (older sessions) — handle both.
-  const po=await api.pendingOpen(); // a folder named at launch
-  const restoreTabs=(session&&session.tabs&&session.tabs.length)?session.tabs:[po||qp.home];
+  const pos=await api.pendingOpen(); // folders named at launch
+  const restoreTabs=(session&&session.tabs&&session.tabs.length)?session.tabs:[pos[0]||qp.home];
   const ids=restoreTabs.map(s=>{const p=(typeof s==='string')?s:((s&&s.path)||qp.home);return newTab(p,(s&&typeof s==='object')?s:null);});
 
   // Pane 0 (always present)
@@ -195,8 +195,9 @@ async function init(){
   renderTabs();renderTB();
   // Opened to show a file (`--select`): do it once the restored session is on screen.
   const pr=await api.pendingReveal(); if(pr) revealPath(pr);
-  // Opened on a folder (`fluent-explorer <folder>`): a new tab, unless it is the only one already.
-  if(po&&!(tabs.length===1&&tabs[0].path===po)) addTab(po);
+  // Opened on a folder (`fluent-explorer <folder>`): its tab, or a new one.
+  for(const p of pos) openFolderTab(p);
+  api.ready(); // from now on, requests come straight in (fx:open / fx:reveal)
 }
 // SHOW ONE FILE, highlighted, in the focused pane. Already in its folder: only the selection
 // moves -- no reload, no thumbnail re-render. Big folders list 500 entries at a time, so it
@@ -223,7 +224,9 @@ async function revealPath(p){
   for(const ms of [400,1200]) setTimeout(pick,ms); // later pages re-sort and re-render
 }
 if(window.api&&window.api.onReveal) window.api.onReveal(revealPath);
-if(window.api&&window.api.onOpen) window.api.onOpen(p=>addTab(p));
+// A folder asked for from outside: switch to a tab already there, else open a new one.
+function openFolderTab(p){const n=x=>String(x||'').replace(/\/+$/,'')||'/';const have=tabs.find(t=>n(t.path)===n(p));if(have)switchTab(have.id);else addTab(p)}
+if(window.api&&window.api.onOpen) window.api.onOpen(openFolderTab);
 function applyTheme(){document.body.className=settings.theme==='dark'?'dark':''}
 
 // Save each tab's FULL state — path + back/forward history + view mode — so a restart
@@ -780,10 +783,14 @@ async function addEntries(paths){ const t=ct();
 async function newFolder(){const t=ct();if(!t)return;
   const r=await api.newFolder(t.path);
   if(!r||!r.ok){await fxDialog({title:'Couldn’t make a folder',message:(r&&r.error)||'Unknown error',cancel:null});return}
-  const parent=r.path.slice(0,r.path.lastIndexOf('/'))||'/';if(ct()!==t||t.path!==parent)return; // moved on meanwhile
+  const parent=r.path.slice(0,r.path.lastIndexOf('/'))||'/',here=t.path.replace(/\/+$/,'')||'/';if(ct()!==t||here!==parent)return; // moved on meanwhile
   await addEntries([r.path]);t.sel=new Set([r.name]);syncSelectionCSS(focusedPane());updStat();startRename(r.name)}
 function renameSel(){const t=ct(),name=[...t.sel][0];if(!name)return;startRename(name)}
 // In-place rename overlay (Windows Explorer F2 behaviour): edit the label, Enter commits, Esc cancels.
+// Rename, asking first (in the page) when the new name is taken.
+async function renameTo(path,nn){let r=await api.smartRename(path,nn);
+  if(r&&r.exists){if(!await fxDialog({title:'Replace it?',message:'“'+nn+'” already exists here. Replace it with this one?',ok:'Replace'}))return{ok:0,cancelled:1};r=await api.smartRename(path,nn,true)}
+  return r}
 function startRename(name){
   const t=ct(); const e=t&&t.entries.find(x=>x.name===name); if(!e)return;
   const pane=focusedPane(); let tile=null; pane.el.querySelectorAll('.gi,.li,.ti').forEach(x=>{ if(!tile&&x.getAttribute('data-name')===name)tile=x; });
@@ -791,7 +798,7 @@ function startRename(name){
   if(!label){ // not on screen (a long folder): rename in a dialog instead
     fxDialog({title:'Rename',message:'New name for “'+name+'”',value:name,ok:'Rename'}).then(async nn=>{
       if(nn==null||!(nn=nn.trim())||nn===name)return;
-      const r=await api.smartRename(e.path,nn);
+      const r=await renameTo(e.path,nn);
       if(r&&r.ok)loadDir(); else if(r&&!r.cancelled)fxDialog({title:'Couldn’t rename',message:(r&&r.error)||'Unknown error',cancel:null}); });
     return; }
   const inp=document.createElement('input'); inp.className='rename-input'; inp.value=name; inp.spellcheck=false;
@@ -799,8 +806,8 @@ function startRename(name){
   const dot=name.lastIndexOf('.'); try{ inp.setSelectionRange(0, dot>0?dot:name.length); }catch{}
   let done=false;
   const commit=async(save)=>{ if(done)return; done=true; const nn=inp.value.trim();
-    if(save&&nn&&nn!==name){ const r=await api.smartRename(e.path,nn);
-      if(r&&r.error){ fxDialog({title:'Couldn’t rename',message:r.error,cancel:null}); }
+    if(save&&nn&&nn!==name){ const r=await renameTo(e.path,nn);
+      if(!r||!r.ok){ if(r&&r.error) fxDialog({title:'Couldn’t rename',message:r.error,cancel:null}); } // cancelled: the old name stays
       else { const dir=e.path.slice(0,e.path.lastIndexOf('/')); e.name=nn; e.path=dir+'/'+nn; t.sel=new Set([nn]); } }
     sortEnt(t); filterEnt(focusedPane());
   };

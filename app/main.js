@@ -246,8 +246,16 @@ const pendingPhotosDataByWin = new Map(); // winId -> { sortedPaths:[], startIma
 let pendingReveal = null;
 ipcMain.handle('fx:pendingReveal', () => { const p = pendingReveal; pendingReveal = null; return p; });
 // A folder named at launch (`fluent-explorer ~/Pictures`), the same way: collected once.
-let pendingOpen = null;
-ipcMain.handle('fx:pendingOpen', () => { const p = pendingOpen; pendingOpen = null; return p; });
+// Requests that arrive before the page is ready wait here (a message sent while it loads is lost).
+let pendingOpen = [], explorerReady = false;
+ipcMain.handle('fx:pendingOpen', () => { const p = pendingOpen; pendingOpen = []; return p; });
+ipcMain.handle('fx:ready', ev => {
+  if (!explorerWin || ev.sender !== explorerWin.webContents) return 0;
+  explorerReady = true; // anything that came in while it finished starting, now
+  for (const d of pendingOpen.splice(0)) ev.sender.send('fx:open', d);
+  if (pendingReveal) { ev.sender.send('fx:reveal', pendingReveal); pendingReveal = null; }
+  return 1;
+});
 
 const argAfter = (argv, flag, n = 1) => {
   const i = argv.indexOf(flag);
@@ -265,7 +273,7 @@ function revealInExplorer(file) {
   if (!file || !path.isAbsolute(file)) return;
   if (explorerWin && !explorerWin.isDestroyed()) {
     surface(explorerWin);
-    explorerWin.webContents.send('fx:reveal', file);
+    if (explorerReady) explorerWin.webContents.send('fx:reveal', file); else pendingReveal = file;
     return;
   }
   pendingReveal = file;
@@ -277,10 +285,10 @@ function openInExplorer(dir) {
   if (!dir || !path.isAbsolute(dir)) return;
   if (explorerWin && !explorerWin.isDestroyed()) {
     surface(explorerWin);
-    explorerWin.webContents.send('fx:open', dir);
+    if (explorerReady) explorerWin.webContents.send('fx:open', dir); else pendingOpen.push(dir);
     return;
   }
-  pendingOpen = dir;
+  pendingOpen.push(dir);
   createExplorerWindow();
 }
 
@@ -406,6 +414,7 @@ function showWhenReady(win) {
 }
 
 function createExplorerWindow() {
+  explorerReady = false;
   explorerWin = new BrowserWindow({
     width: 1280, height: 820, minWidth: 800, minHeight: 500, frame: false, show: false,
     webPreferences: { nodeIntegration: false, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
@@ -452,7 +461,7 @@ function createPhotosWindow(folder, imagePath, sortedImagePaths) {
 // path), so `--select <file>` arrives intact only as additionalData.
 // Paths are resolved HERE, against this launch's own working folder, so
 // `fluent-explorer --select pic.jpg` works from a terminal.
-const abs = p => (p ? path.resolve(p) : p);
+const abs = p => (p ? path.resolve(process.env.FX_CWD || process.cwd(), p) : p); // the caller's folder: the launcher passes it
 const sel0 = (argAfter(process.argv, '--select') || [null])[0];
 const reuse0 = argAfter(process.argv, '--photos-reuse', 2);
 // A folder or file named at launch (`fluent-explorer ~/Pictures [--fresh]`): app/args.js.
@@ -2028,22 +2037,15 @@ function badName(n) {
   if (Buffer.byteLength(n) > 255) return 'That name is too long.';
   return '';
 }
-ipcMain.handle('fs:smartRename', async (event, oldPath, newName) => {
+// The name taken: { ok: 0, exists: true }, and the page asks (in the page, where agents and
+// screen readers see it) before calling again with replace = true.
+ipcMain.handle('fs:smartRename', async (event, oldPath, newName, replace) => {
   const bad = badName(newName);
   if (bad) return { ok: 0, error: bad };
   const dir = path.dirname(oldPath);
   const newPath = path.join(dir, newName);
   if (oldPath === newPath) return { ok: 1 };
-  // Check if target exists
-  try {
-    await fs.promises.access(newPath);
-    const win = BrowserWindow.fromWebContents(event.sender);
-    const r = await dialog.showMessageBox(win, {
-      type: 'warning', buttons: ['Cancel', 'Replace'],
-      message: `"${newName}" already exists. Replace it?`
-    });
-    if (r.response === 0) return { ok: 0, cancelled: true };
-  } catch {}
+  if (!replace) { try { await fs.promises.lstat(newPath); return { ok: 0, exists: true }; } catch {} }
   try { await fs.promises.rename(oldPath, newPath); return { ok: 1 }; }
   catch (e) { return { ok: 0, error: e.message }; }
 });

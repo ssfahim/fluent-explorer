@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
 
-const TAKES = { '--select': 1, '--photos-reuse': 2, '--open': 1, '--cmd': 1, '--select-type': 1, '--photos': 2 };
+const TAKES = { '--select': 1, '--photos-reuse': 2, '--open': 1, '--photos': 2 }; // flags main.js reads, with their value count
 
 function positional(args) {
   const out = [];
@@ -23,7 +23,8 @@ function positional(args) {
 
 // `args`: the command line after the program and its script (process.argv.slice(2)).
 // Returns { open: '/abs/dir' | null, reveal: '/abs/file' | null, fresh: bool }.
-function launchRequest(args, cwd = process.cwd(), statSync = fs.statSync) {
+// `cwd`: the caller's folder (the launcher passes it as FX_CWD before it changes folder).
+function launchRequest(args, cwd = process.env.FX_CWD || process.cwd(), statSync = fs.statSync) {
   const toPath = a => {
     if (/^file:\/\//i.test(a)) { try { return fileURLToPath(a); } catch { return null; } }
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(a)) return null; // smb://, http://: not a local path

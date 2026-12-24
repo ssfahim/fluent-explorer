@@ -41,7 +41,7 @@
       box.appendChild(row); back.appendChild(box); document.body.appendChild(back);
       // While open, the dialog owns the keyboard: nothing reaches the window's shortcuts.
       const keys = e => {
-        if (!back.isConnected) return;
+        if (!back.isConnected || back !== [...document.querySelectorAll('.fxd-back')].pop()) return; // the top one only
         e.stopImmediatePropagation();
         if (e.key === 'Escape') { e.preventDefault(); done(noVal); }
         else if (e.key === 'Enter' && document.activeElement !== row.firstChild) { e.preventDefault(); done(okVal()); }
