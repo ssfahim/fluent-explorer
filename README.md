@@ -146,12 +146,8 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
 - **Scripts, voice control and agents** can drive the window: `fluent-explorer --cmd state` prints
   the open folder, its items and the selection as JSON; also `--cmd open <folder>`, `select <names>`,
   `select-type pictures|videos|documents`, `select-all`, `select-none`, `new-folder`,
-  `rename <old> <new>`, `copy`, `cut`, `paste`, `refresh`. Through a socket only you can open, never a network
+  `rename <old> <new>`, `copy`, `cut`, `paste`. Through a socket only you can open, never a network
   port. **F1** lists every keyboard shortcut.
-- **A button for your own assistant.** Name a program in `~/.config/fluent-explorer-assistant.json`
-  (`{"name": "My assistant", "command": ["/home/me/bin/wake-assistant"]}`) and a microphone button
-  with that name appears in the toolbar and starts it. The program can ask `--cmd state` for the
-  open folder. No file, no button.
 - **Readable without an emoji font.** Toolbar, sidebar and file icons are drawn as SVG (file
   types also labelled: PDF, ZIP, XLS…), so a fresh system or a screenshot-reading agent sees real
   icons, not empty boxes; menus then show their words only.

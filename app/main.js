@@ -1178,17 +1178,7 @@ ipcMain.handle('fs:openTerminal', (_,dir) => {
 });
 
 // Config
-// A plain word only: `winex-<name>.json` must not reach another file through a name with a slash.
-function cfgFile(n){if(!/^[\w-]+$/.test(String(n)))throw new Error('bad settings name');return path.join(CFG,'winex-'+n+'.json')}
-
-// The optional assistant button (app/assistant.js). Resolves when the program ends, with what it said if it failed.
-const ASSISTANT_FILE = path.join(CFG, 'fluent-explorer-assistant.json');
-ipcMain.handle('assistant:name', () => { const a = require('./assistant').load(ASSISTANT_FILE); return a && a.name; });
-ipcMain.handle('assistant:run', () => new Promise(res => {
-  const a = require('./assistant').load(ASSISTANT_FILE);
-  if (!a) return res({ ok: 0, error: 'It is not set up any more.' });
-  execFile(a.command[0], a.command.slice(1), { cwd: HOME, timeout: 15000 }, (e, out) => res(e ? { ok: 0, error: String(out || '').trim().slice(0, 300) || 'It did not start.' } : { ok: 1 }));
-}));
+function cfgFile(n){return path.join(CFG,'winex-'+n+'.json')}
 
 // Legacy config file names from older versions
 const LEGACY_CONFIG_NAMES = {

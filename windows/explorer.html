@@ -187,8 +187,7 @@ async function fxCmd(cmd,args){const pane=focusedPane(),t=ct();args=Array.isArra
     case 'copy':if(!t.sel.size)return{ok:0,error:'nothing selected'};await copySel();return{ok:1,copied:[...t.sel]};
     case 'cut':if(!t.sel.size)return{ok:0,error:'nothing selected'};await cutSel();return{ok:1,cut:[...t.sel]};
     case 'paste':await pasteHere();return state();
-    case 'refresh':await loadDir();await loaded();return state();
-    default:return{ok:0,error:'unknown command: '+cmd+' (state, open, select, select-type, select-all, select-none, new-folder, rename, copy, cut, paste, refresh)'};
+    default:return{ok:0,error:'unknown command: '+cmd+' (state, open, select, select-type, select-all, select-none, new-folder, rename, copy, cut, paste)'};
   }}
 function showSelectMenu(btn){const b=btn.getBoundingClientRect(),m=fillCtx(SELECT_ITEMS().map(x=>x==='-'?x:[x[0],()=>{hideCtx();x[1]()}]));m.style.left=Math.min(b.left,innerWidth-230)+'px';m.style.top=b.bottom+2+'px'}
 // Select mode: a check box on every item; a plain click toggles that item only.
@@ -226,7 +225,6 @@ async function init(){
   wireSearch(); // install the streaming-search IPC listeners once
   qp=await api.quickPaths();
   settings=await api.loadCfg('settings',{theme:'light'});
-  assistant=await api.assistantName()||'';
   bm=await api.loadCfg('bookmarks',{favourites:[],bookmarks:[]});
   sortPrefs=await api.loadCfg('sortprefs',{});
   netLoc=await api.loadCfg('networks',{locations:[]});
@@ -428,8 +426,7 @@ function renderTB(){
     <button class="tb" onclick="api.openTerminal(ct().path)" aria-label="Open terminal here" title="Open a terminal here">${FxIcon('terminal')}</button>
     <button class="tb" onclick="openPhotosGallery()" aria-label="Photos" title="Open this folder in Photos">${FxIcon('image')}<span class="lbl"> Photos</span></button>
     <button class="tb" onclick="Wall.recent()" aria-label="Wallpapers" title="Your wallpaper now, recent ones, or a new one">${FxIcon('wallpaper')}<span class="lbl"> Wallpapers</span></button>
-    <button class="tb${splitOn?' a':''}" onclick="toggleSplit()" aria-label="Split view" aria-pressed="${splitOn}" title="Split view (two panes side by side)">${FxIcon('split')}<span class="lbl"> Split</span></button>
-    ${assistant?`<button class="tb" id="assistant" onclick="askAssistant()" aria-label="${escAttr(assistant)}" title="Ask ${escAttr(assistant)} about this folder">${FxIcon('mic')}<span class="lbl"> ${escAttr(assistant)}</span></button>`:''}<div style="flex:1"></div>
+    <button class="tb${splitOn?' a':''}" onclick="toggleSplit()" aria-label="Split view" aria-pressed="${splitOn}" title="Split view (two panes side by side)">${FxIcon('split')}<span class="lbl"> Split</span></button><div style="flex:1"></div>
     <select id="icon-size" aria-label="Icon size" onchange="setIconSize(this.value)" title="Icon size">
       <option value="sm"${iconSize==='sm'?' selected':''}>Small</option>
       <option value="md"${iconSize==='md'?' selected':''}>Medium</option>
@@ -448,9 +445,6 @@ function renderTB(){
     <button class="tb" onclick="showShortcuts()" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)">${FxIcon('keyboard')}</button>
     <button class="tb" onclick="toggleTheme()" aria-label="${settings.theme==='dark'?'Light theme':'Dark theme'}" title="Theme">${FxIcon(settings.theme==='dark'?'sun':'moon')}</button>`;
 }
-// The user's own assistant (app/assistant.js); '' = none set up, no button.
-let assistant='';
-async function askAssistant(){const r=await api.assistantRun();if(!r.ok)fxDialog({title:assistant,message:r.error,cancel:null})}
 function isFolderCached(){return memory.cachedFolders&&memory.cachedFolders.includes(ct()?.path)}
 async function toggleCacheFolder(){
   const p=ct().path;

@@ -18,7 +18,6 @@ Plain JSON next to other apps' config. Older names are still read and copied to 
 ## Shape
 
 - `winex-settings`, `winex-sortprefs`, `winex-bookmarks`, `winex-networks`, `winex-session` (open tabs and history: `app/main.js::session:save`, synchronous on close `app/main.js::session:saveSync`)
-- `fluent-explorer-assistant.json`: the optional assistant button's name and program (`app/assistant.js::load`). Written by the user only; pages cannot write it (`app/main.js::cfgFile` takes plain names)
 - `fluent-explorer-memory.json`: favourites, bookmarks, pinned and recent folders; "version-agnostic" `app/main.js::This file is version-agnostic`
 
 ## Connected to
