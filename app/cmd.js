@@ -4,7 +4,7 @@
 //   fluent-explorer --cmd open ~/Pictures             (starts Fluent if it is not running)
 //   fluent-explorer --cmd select a.jpg b.jpg          names in the open folder, or paths
 //   fluent-explorer --cmd select-type pictures|videos|documents
-//   fluent-explorer --cmd select-all | select-none | new-folder | rename <old> <new> | copy | cut | paste | refresh
+//   fluent-explorer --cmd select-all | select-none | new-folder | rename <old> <new> | copy | cut | paste
 //   fluent-explorer --select-type pictures            the same as --cmd select-type
 //   fluent-explorer --select a.jpg b.jpg              several names: the same as --cmd select
 // One JSON line out, one JSON line back (printed indented), through a socket only this user can
