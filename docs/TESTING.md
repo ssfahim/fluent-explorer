@@ -8,6 +8,13 @@
 
 Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.33.0 — A button for your own assistant; `--cmd refresh`
+
+- [ ] No `~/.config/fluent-explorer-assistant.json`: the toolbar is as before. With one (name + full path of a program) and a restart: a microphone button with that name; a click runs the program.
+- [ ] A program that fails, or is missing: a dialog says so (its own output, if any).
+- [ ] A name with `<b>` or quotes shows as typed. Narrow window: the icon only, and the toolbar does not scroll.
+- [ ] `--cmd refresh` after a file is added from outside: it appears, and `state` lists it.
+
 ## v1.32.0 — SVG icons (readable with no emoji font)
 
 - [ ] `FX_NO_EMOJI=1 bash _tools/harness/harness.sh start` (only DejaVu, like a fresh container): toolbar, sidebar, address bar and file icons all drawn (no empty boxes); file icons labelled TXT / PDF / ZIP / XLS / AUD / `</>`; right-click menus show words only.
