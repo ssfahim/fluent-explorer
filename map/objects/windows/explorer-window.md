@@ -23,6 +23,7 @@ A virtual list: only the rows near the screen exist (`windows/explorer.html::vRe
 - Picking without held keys: Select mode and item check boxes (`windows/explorer.html::toggleSelMode`), select commands (`windows/explorer.html::selectBy`, toolbar ▾ and right-click), Ctrl+arrows / Ctrl+Space (`windows/explorer.html::toggleAtCursor`), the type filter `windows/explorer.html::typeFilter`
 - New folder `windows/explorer.html::newFolder` (via `app/main.js::fs:newFolder`, first free "New folder (n)" on disk) then in-place rename `windows/explorer.html::startRename`; names are checked by `app/main.js::badName` (no `/`, `..`)
 - Dialogs: `windows/dialog.js::fxDialog` (in the page, role=dialog; Electron has no `prompt()`); empty-space menu `windows/explorer.html::showBgCtx`
+- The user's own assistant button, only when set up: `windows/explorer.html::askAssistant` -> `app/main.js::assistant:run` (`app/assistant.js::parse`)
 - Address bar with the folder arrows `windows/explorer.html::renderABar`
 - Thumbnails `windows/explorer.html::THUMBNAIL PIPELINE`; drag and drop `windows/explorer.html::DRAG & DROP`; right-click menu `windows/explorer.html::CONTEXT MENU`; keys `windows/explorer.html::═══ KEYBOARD`
 - Created by `app/main.js::createExplorerWindow`

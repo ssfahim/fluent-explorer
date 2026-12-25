@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('api', {
   nativeDrag: p => ipcRenderer.send('native-drag', p),
   clipSet: d => ipcRenderer.invoke('clip:set', d),
   clipGet: () => ipcRenderer.invoke('clip:get'),
+  assistantName: () => ipcRenderer.invoke('assistant:name'),
+  assistantRun: () => ipcRenderer.invoke('assistant:run'),
   loadCfg: (n, def) => ipcRenderer.invoke('cfg:load', n, def),
   saveCfg: (n, d) => ipcRenderer.invoke('cfg:save', n, d),
   sessionSave: d => ipcRenderer.invoke('session:save', d),

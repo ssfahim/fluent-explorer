@@ -19,7 +19,7 @@ Agents and voice control need to act and then check what happened without clicki
 
 - Server: `app/main.js::startCmdServer` (replaces only a stale socket of this user's), `app/main.js::runCmd` (starts the window if needed; `open` waits until the folder has loaded)
 - Client: `app/cmd.js::parse`, `app/cmd.js::send`; plain Node, works with no screen; exit 0 / 1
-- Commands, in the page: `windows/explorer.html::fxCmd` — state, open, select, select-type, select-all, select-none, new-folder, rename, copy, cut, paste
+- Commands, in the page: `windows/explorer.html::fxCmd` — state, open, select, select-type, select-all, select-none, new-folder, rename, copy, cut, paste, refresh (list the folder again after an outside change)
 - The launcher sends `--cmd`, `--select-type` and multi-name `--select` to `app/cmd.js` (`install.sh::--select-type`)
 
 ## Connected to
