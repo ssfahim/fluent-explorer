@@ -262,6 +262,7 @@ See [docs/TESTING.md](docs/TESTING.md) for a verification checklist.
 - **Favourites and Bookmarks** in sidebar (add/remove any folder)
 - **Network locations**: Add SMB/CIFS home server shares, scan LAN with avahi
 - **Open terminal** in current folder (toolbar button or right-click)
+- **Play several videos together**: select them and press Enter (or right-click → "Play N videos"), or right-click a folder → "Play videos in this folder". They open in one window of your default player
 - Cut / Copy / Paste with **global clipboard** (works across tabs and windows)
 - **Shift+Delete** for permanent deletion (bypasses trash, with confirmation dialog)
 - Drag and drop files into folders to copy

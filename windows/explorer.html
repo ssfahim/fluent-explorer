@@ -844,7 +844,10 @@ function moveCursor(dir,extend,keep){
   syncSelectionCSS(pane);
   showItem(pane,ni); markCursor(pane);
 }
-function openCursor(){ const t=ct(); if(!t)return; const e=t.filtered[t.cursor!=null?t.cursor:0]; if(e)openItem(e.path,e.isDirectory,e.isImage); }
+function openCursor(){ const t=ct(); if(!t)return; const v=selVideos(); if(v.length>1)return playVideos(v); const e=t.filtered[t.cursor!=null?t.cursor:0]; if(e)openItem(e.path,e.isDirectory,e.isImage); }
+// The selection when it is videos only, in list order (Enter plays them together)
+function selVideos(){const t=ct();if(!t||!t.sel.size)return[];const s=t.filtered.filter(e=>t.sel.has(e.name));return s.every(e=>e.isVideo)?s.map(e=>e.path):[]}
+async function playVideos(paths){const r=await api.playVideos(paths);if(!r.ok)fxDialog({title:'Nothing to play',message:r.error,cancel:null})}
 function syncSelectionCSS(pane){
   pane=pane||focusedPane();const t=tabOfPane(pane);if(!t)return;
   pane.el.querySelectorAll('.gi,.li,.ti').forEach(el=>{
@@ -1175,9 +1178,12 @@ function fillCtx(items){const m=document.getElementById('ctx');m.replaceChildren
 function showCtx(ev,path,isDir,isImage,isVideo){ev.preventDefault();ev.stopPropagation();
 const termDir=isDir?path:ct().path;
 const t0=ct(), selImgs=t0?t0.filtered.filter(e=>e.isImage&&t0.sel.has(e.name)).map(e=>e.path):[]; // in list order
+const selVids=t0?t0.filtered.filter(e=>e.isVideo&&t0.sel.has(e.name)).map(e=>e.path):[];
 const m=fillCtx([
+  isVideo&&selVids.length>=2&&selVids.includes(path)&&[`▶️ Play ${selVids.length} videos`,()=>{hideCtx();playVideos(selVids)}],
   ['📂 Open',()=>{openItem(path,isDir,isImage);hideCtx()}],
   isDir&&['📑 Open in New Tab',()=>{addTab(path);hideCtx()}],
+  isDir&&['▶️ Play videos in this folder',()=>{hideCtx();playVideos([path])}],
   isImage&&['🖼️ View in Photos',()=>{openItem(path,false,true);hideCtx()}],
   isImage&&window.Wall&&Wall.editing()&&(selImgs.length>=2&&selImgs.includes(path)?[`➕ Add ${selImgs.length} pictures to the wallpaper being edited`,()=>{hideCtx();Wall.addPaths(selImgs)}]:['➕ Add to the wallpaper being edited',()=>{hideCtx();Wall.addPaths([path])}]),
   isImage&&selImgs.length>=2&&selImgs.includes(path)&&[`🖥️ Set ${selImgs.length} pictures as wallpaper`,()=>{hideCtx();Wall.setMany(selImgs)}],
@@ -1210,6 +1216,7 @@ function showBgCtx(ev){ev.preventDefault();ev.stopPropagation();
 const m=fillCtx([
   ['📁 New folder',()=>{hideCtx();newFolder()}],
   ['📋 Paste',()=>{hideCtx();pasteHere()}],
+  ct().filtered.some(e=>e.isVideo)&&['▶️ Play videos in this folder',()=>{hideCtx();playVideos([ct().path])}],
   '-',
   ...SELECT_ITEMS().map(x=>x==='-'?x:['☑️ '+x[0],()=>{hideCtx();x[1]()}]),
   ['🔄 Refresh',()=>{hideCtx();loadDir()}],
@@ -1282,7 +1289,7 @@ document.addEventListener('keydown',e=>{
 });
 // F1: every keyboard shortcut, in one place.
 function showShortcuts(){fxDialog({title:'Keyboard shortcuts',ok:'Close',cancel:null,mono:true,message:[
-  ['Enter','Open'],['Ctrl+C / Ctrl+X / Ctrl+V','Copy / Cut / Paste'],['Delete','Move to Trash (Shift+Delete: delete for good)'],['F2','Rename'],['Ctrl+Shift+N','New folder'],
+  ['Enter','Open (several videos selected: play them together)'],['Ctrl+C / Ctrl+X / Ctrl+V','Copy / Cut / Paste'],['Delete','Move to Trash (Shift+Delete: delete for good)'],['F2','Rename'],['Ctrl+Shift+N','New folder'],
   ['Alt+Left / Backspace','Back'],['Alt+Right','Forward'],['Alt+Up','Up'],['Ctrl+L','Type a path'],['Ctrl+F','Search'],
   ['Ctrl+A','Select all (what is shown)'],['Arrows, Shift+arrows','Move, select a range'],['Ctrl+arrows','Move without changing the selection'],
   ['Space / Ctrl+Space','Pick or unpick the item at the cursor'],['Home / End','First / last item'],['Ctrl+T / Ctrl+W','New tab / close tab'],
