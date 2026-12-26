@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('api', {
   openTerminal: p => ipcRenderer.invoke('fs:openTerminal', p),
   getAppsForFile: p => ipcRenderer.invoke('fs:getAppsForFile', p),
   openWith: (p, d) => ipcRenderer.invoke('fs:openWith', p, d),
+  playVideos: paths => ipcRenderer.invoke('fs:playVideos', paths),
   openPhotos: (f, img, sorted) => ipcRenderer.invoke('app:openPhotos', f, img, sorted),
   getSortedList: folder => ipcRenderer.invoke('photos:getSortedList', folder),
   nativeDrag: p => ipcRenderer.send('native-drag', p),

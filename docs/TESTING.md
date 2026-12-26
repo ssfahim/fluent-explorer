@@ -8,6 +8,12 @@
 
 Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.34.0 — Play several videos together
+
+- [ ] Select 2+ videos: right-click one → "▶️ Play N videos", or Enter: ONE player window with all of them in its playlist, in list order.
+- [ ] Right-click a folder, or empty space in a folder with videos → "▶️ Play videos in this folder": its videos (not subfolders), 2 before 10.
+- [ ] A folder without videos: "Nothing to play". A mixed selection + Enter opens only the item at the cursor, as before.
+
 ## v1.32.0 — SVG icons (readable with no emoji font)
 
 - [ ] `FX_NO_EMOJI=1 bash _tools/harness/harness.sh start` (only DejaVu, like a fresh container): toolbar, sidebar, address bar and file icons all drawn (no empty boxes); file icons labelled TXT / PDF / ZIP / XLS / AUD / `</>`; right-click menus show words only.

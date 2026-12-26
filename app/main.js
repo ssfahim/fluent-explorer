@@ -1885,6 +1885,7 @@ function runProc(cmd, args, ms) {
 // Mount points are made by app/mounts.js: a private 0700 folder of this user's, never /tmp. A share
 // that is already mounted (by an earlier session, even at an old /tmp path) is reused as it is.
 const { mountDir, privateMountPoint, reusableMounts } = require('./mounts');
+const { playVideos } = require('./play-videos');
 function readMounts() { try { return fs.readFileSync('/proc/mounts', 'utf8'); } catch { return ''; } }
 // access() on a mount whose server has gone can block for good: give up after `ms`.
 const accessWithin = (p, ms) => Promise.race([fs.promises.access(p).then(() => true, () => false), new Promise(r => setTimeout(() => r(false), ms))]);
@@ -2195,6 +2196,10 @@ ipcMain.handle('fs:openWith', async (_, filePath, desktopFile) => {
     });
   });
 });
+
+// Several videos, or the videos of folders, in one player window (app/play-videos.js)
+ipcMain.handle('fs:playVideos', (_, paths) => playVideos(Array.isArray(paths) ? paths.map(String) : [], (cmd, args) =>
+  new Promise((resolve, reject) => execFile(cmd, args, { timeout: 10000 }, (e, out) => e ? reject(e) : resolve(out)))));
 
 // ══════════════ PAGINATED READDIR (prevents freeze on huge folders) ══════════════
 ipcMain.handle('fs:readdirPaged', async (_, dirPath, offset, limit) => {
