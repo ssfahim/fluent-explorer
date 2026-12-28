@@ -8,6 +8,10 @@
 
 Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.35.0 — Portrait / Landscape filter
+
+- [ ] In a folder of mixed pictures, Show → Portrait pictures: only taller-than-wide ones (and folders); Landscape pictures: wide and square ones. A phone photo stored sideways counts the way it is shown. Ctrl+A picks exactly the pictures shown. Changing folder resets Show to All.
+
 ## v1.34.0 — Play several videos together
 
 - [ ] Select 2+ videos: right-click one → "▶️ Play N videos", or Enter: ONE player window with all of them in its playlist, in list order.
@@ -35,6 +39,7 @@ Before any manual round: `node _tools/check-scripts.js` (a syntax error in a pag
 - [ ] ☑ Select: check boxes on every item; plain clicks pick scattered items. Without Select mode, a click on an item's check box adds just that one.
 - [ ] ▾ menu and right-click: Select all / none / Invert / all pictures / videos / documents. Ctrl+arrows move the dotted cursor without changing the selection; Ctrl+Space picks.
 - [ ] Type filter (next to search): only that kind shows; Ctrl+A picks exactly those.
+- [ ] Portrait pictures / Landscape pictures: only taller-than-wide (or wide and square) pictures show, folders stay, a phone photo stored sideways counts the way it is shown; Ctrl+A picks exactly those.
 - [ ] Delete, Clear history, paste/connect errors, Properties, Open with: dialogs inside the window.
 - [ ] Virtual list (10,000 files): scroll to the end (names right, no gaps), End / Home / arrows keep the cursor on screen, rubber band mid-folder, Select all, reveal (`--select`) a file deep in, F2 on one far down, thumbnails as you scroll, Icons / Details / Tiles and every icon size, resize the window and split view.
 

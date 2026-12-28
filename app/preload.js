@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('api', {
   onSearchProgress: cb => ipcRenderer.on('search:progress', (_, m) => cb(m)),
   onSearchDone: cb => ipcRenderer.on('search:done', (_, m) => cb(m)),
   getThumb: p => ipcRenderer.invoke('fs:getThumb', p),
+  dims: paths => ipcRenderer.invoke('fs:dims', paths),
   getVideoThumb: p => ipcRenderer.invoke('fs:getVideoThumb', p),
   getCachedThumbs: paths => ipcRenderer.invoke('fs:getCachedThumbs', paths),
   generateThumbBatch: (paths, batchId) => ipcRenderer.invoke('fs:generateThumbBatch', paths, batchId),

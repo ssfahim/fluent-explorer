@@ -1251,7 +1251,7 @@ async function wallInput(fp) {
 // The picture work runs in a system Node process (wall-worker.js): decoding pictures inside
 // Electron crashed the whole app (SIGTRAP). With no `node`, it runs here one job at a time.
 const WW = require('../workers/wall-worker');
-const { wallOrder, wallHomeDir, wallAdd, wallSavedMerge, wallMove, wallMoveMany } = require('../workers/wall-layout');
+const { wallOrder, wallHomeDir, wallAdd, wallSavedMerge, wallMove, wallMoveMany, byteBatches } = require('../workers/wall-layout');
 async function wallRun(req) {
   const nodeBin = findNode();
   if (nodeBin) {
@@ -1262,12 +1262,36 @@ async function wallRun(req) {
       if (r && r.ok) return r;
       dbg({ event: 'wall_worker_fail', error: r && r.error }); // e.g. a format this libvips can't read: try below
     } catch (e) { dbg({ event: 'wall_worker_fail', error: e.message }); }
+    // Sizes for the Show filter come from any file in a folder: one that broke the worker must
+    // not be read again inside Electron (decoding here crashes the whole app). It stays unmeasured.
+    if (req.op === 'dimsMany') return { ok: 1, dims: [] };
   }
   if (!sharp) throw new Error('no image library');
   return inProcess(() => req.op === 'dims'
     ? WW.dims(wallInput, req.path).then(d => ({ ok: 1, ...d }))
+    : req.op === 'dimsMany' ? WW.dimsMany(sharp, req.paths || []).then(d => ({ ok: 1, dims: d }))
     : WW.compose(sharp, wallInput, req));
 }
+// Picture sizes for Explorer's Portrait / Landscape filter, as shown. Header reads in the wall
+// worker, 500 at a time; remembered by path, size and time, so a folder is measured once.
+const dimsCache = new Map();
+ipcMain.handle('fs:dims', async (_, paths) => {
+  const list = (Array.isArray(paths) ? paths : []).filter(p => typeof p === 'string' && path.isAbsolute(p)
+    && IMG_EXT.has(path.extname(p).toLowerCase().slice(1))).slice(0, 500);
+  const out = {}, todo = [], key = {};
+  for (const p of list) {
+    try { const s = await fs.promises.stat(p); key[p] = p + '|' + s.size + '|' + s.mtimeMs; } catch { continue; }
+    if (dimsCache.has(key[p])) out[p] = dimsCache.get(key[p]); else todo.push(p);
+  }
+  // ponytail: a plain size cap, cleared whole; an LRU if folders this big get common
+  if (dimsCache.size > 100000) dimsCache.clear();
+  for (const batch of byteBatches(todo, 100000)) {
+    let dims = [];
+    try { dims = (await wallRun({ op: 'dimsMany', paths: batch })).dims || []; } catch {}
+    batch.forEach((p, i) => { if (dims[i]) { dimsCache.set(key[p], dims[i]); out[p] = dims[i]; } });
+  }
+  return out;
+});
 async function wallDims(fp) { const r = await wallRun({ op: 'dims', path: fp }); return { w: r.w, h: r.h }; }
 function wallScreen() {
   const d = screen.getPrimaryDisplay();

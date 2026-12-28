@@ -102,3 +102,20 @@ test('unknown or repeated pictures are ignored; nothing is added or lost', () =>
   assert.deepStrictEqual(wallMoveMany(L, [], '/a'), L);
   assert.deepStrictEqual(wallMoveMany(L, ['/b'], '/zz'), ['/a', '/c', '/b']);
 });
+
+// Worker jobs go on one command-line argument, and Linux refuses one over 128 KB: Explorer's
+// size lookups are split by bytes, never sent as one oversized job.
+test('byteBatches: every batch fits, nothing is lost, order is kept', () => {
+  const { byteBatches } = require('../workers/wall-layout');
+  const paths = Array.from({ length: 500 }, (_, i) => '/x/' + 'a'.repeat(240) + i + '.jpg');
+  const batches = byteBatches(paths, 100000);
+  assert.ok(batches.length > 1, 'split');
+  for (const b of batches) assert.ok(Buffer.byteLength(JSON.stringify(b)) <= 100000, 'fits');
+  assert.deepStrictEqual(batches.flat(), paths);
+});
+
+test('byteBatches: one item bigger than the limit still goes, alone', () => {
+  const { byteBatches } = require('../workers/wall-layout');
+  assert.deepStrictEqual(byteBatches(['a'.repeat(50), 'b'], 10), [['a'.repeat(50)], ['b']]);
+  assert.deepStrictEqual(byteBatches([], 10), []);
+});
