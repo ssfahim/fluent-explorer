@@ -107,4 +107,18 @@ function wallMoveMany(list, batch, before) {
   return out;
 }
 
-module.exports = { wallLayout, compositions, wallOrder, wallHomeDir, wallAdd, wallSavedMerge, wallMove, wallMoveMany };
+// Split strings into batches of at most `max` bytes (JSON-quoted), at least one item each: a
+// worker job goes on ONE command-line argument, and Linux refuses one over 128 KB.
+function byteBatches(items, max) {
+  const out = [];
+  let cur = [], size = 2;
+  for (const it of items) {
+    const n = Buffer.byteLength(JSON.stringify(it)) + 1;
+    if (cur.length && size + n > max) { out.push(cur); cur = []; size = 2; }
+    cur.push(it); size += n;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+module.exports = { wallLayout, compositions, wallOrder, wallHomeDir, wallAdd, wallSavedMerge, wallMove, wallMoveMany, byteBatches };
