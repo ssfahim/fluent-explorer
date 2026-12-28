@@ -91,3 +91,16 @@ test('junk zoom is treated as no zoom', async () => {
 });
 
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+// Portrait / Landscape in Explorer: sizes as the picture is SHOWN, from the header only.
+test('dimsMany: width and height as shown; a phone photo stored sideways counts upright', async () => {
+  const { dimsMany } = require('../workers/wall-worker');
+  const wide = path.join(dir, 'wide.jpg'), side = path.join(dir, 'side.jpg'), bad = path.join(dir, 'bad.jpg');
+  const px = { width: 300, height: 100, channels: 3, background: { r: 9, g: 9, b: 9 } };
+  await sharp({ create: px }).jpeg().toFile(wide);
+  // Stored 300x100 with EXIF orientation 6 (a quarter turn): a viewer shows it 100x300.
+  await sharp({ create: px }).jpeg().withMetadata({ orientation: 6 }).toFile(side);
+  fs.writeFileSync(bad, 'not a picture');
+  const d = await dimsMany(sharp, [wide, side, bad, path.join(dir, 'gone.jpg')]);
+  assert.deepStrictEqual(d, [[300, 100], [100, 300], null, null]);
+});

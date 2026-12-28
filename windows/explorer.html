@@ -136,6 +136,7 @@ body.fs .titlebar{display:none}
 
 <script src="icons.js"></script>
 <script src="vlist.js"></script>
+<script src="orient.js"></script>
 <script src="dialog.js"></script>
 <script src="wallpaper-ui.js"></script>
 <script>
@@ -468,9 +469,12 @@ function sortEnt(t){t=t||ct();const sb=t.sortBy,asc=t.sortAsc;t.entries.sort((a,
 function filterEnt(pane){
   pane=pane||focusedPane();const t=tabOfPane(pane);if(!t)return;
   const q=(t.search||'').toLowerCase();
-  // The type filter (All / Pictures / Videos / Documents, next to search): only that kind of file
-  // shows (folders stay, to go into); Ctrl+A / Select all then picks the files, not the folders.
-  const tf=t.typeFilter||'all',keep=tf==='all'?()=>true:e=>e.isDirectory||(tf==='pictures'?e.isImage:tf==='videos'?e.isVideo:isDoc(e));
+  // The type filter (All / Pictures / Portrait / Landscape / Videos / Documents, next to search):
+  // only that kind of file shows (folders stay, to go into); Ctrl+A / Select all then picks the
+  // files, not the folders. Portrait / Landscape measure the pictures as they go (measureOrient).
+  const tf=t.typeFilter||'all',orient=tf==='portrait'||tf==='landscape';
+  const keep=tf==='all'?()=>true:e=>e.isDirectory||(orient?fxOrientOk(e,tf):tf==='pictures'?e.isImage:tf==='videos'?e.isVideo:isDoc(e));
+  if(orient) measureOrient(pane,t,tf);
   if(!q){ t.filtered=t.entries.filter(keep); buildContent(pane); return; }
   // Instant: current-folder matches. Then append the streamed subfolder results (deduped by path).
   const local=t.entries.filter(e=>e.name.toLowerCase().includes(q)&&keep(e));
@@ -604,7 +608,24 @@ async function refreshAllPanes(){
 if(window.api&&window.api.onRefresh) window.api.onRefresh(refreshAllPanes);
 
 // Each › after a folder opens a menu of the folders inside it, like Windows' address bar.
-function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);const sep=d=>`<span class="psep" data-dir="${escAttr(d)}" title="Folders in ${escAttr(d.split('/').pop()||'/')}">›</span>`;let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){ph+=sep(acc||'/');acc+='/'+parts[i];ph+=`<span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}ph+=sep(acc||'/');document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" aria-label="Back" title="Back (Alt+Left)" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" aria-label="Forward" title="Forward (Alt+Right)" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" aria-label="Up" title="Up (Alt+Up)" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" role="group" aria-label="Current folder: ${escAttr(t.path)}" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)" aria-hidden="true">${FxIcon('search')}</span><input id="searchBox" aria-label="Search" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div><select id="typeFilter" aria-label="Show" title="Show only pictures, videos or documents (Ctrl+A then selects just those)" onchange="const t=ct();t.typeFilter=this.value;t.sel=new Set();t.cursor=null;t.anchor=null;filterEnt(focusedPane())">${[['all','All'],['pictures','Pictures'],['videos','Videos'],['documents','Documents']].map(([v,l])=>`<option value="${v}"${(t.typeFilter||'all')===v?' selected':''}>${l}</option>`).join('')}</select>`}
+function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);const sep=d=>`<span class="psep" data-dir="${escAttr(d)}" title="Folders in ${escAttr(d.split('/').pop()||'/')}">›</span>`;let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){ph+=sep(acc||'/');acc+='/'+parts[i];ph+=`<span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}ph+=sep(acc||'/');document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" aria-label="Back" title="Back (Alt+Left)" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" aria-label="Forward" title="Forward (Alt+Right)" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" aria-label="Up" title="Up (Alt+Up)" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" role="group" aria-label="Current folder: ${escAttr(t.path)}" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)" aria-hidden="true">${FxIcon('search')}</span><input id="searchBox" aria-label="Search" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div><select id="typeFilter" aria-label="Show" title="Show only pictures (or only portrait or landscape ones), videos or documents (Ctrl+A then selects just those)" onchange="const t=ct();t.typeFilter=this.value;t.sel=new Set();t.cursor=null;t.anchor=null;filterEnt(focusedPane())">${[['all','All'],['pictures','Pictures'],['portrait','Portrait pictures'],['landscape','Landscape pictures'],['videos','Videos'],['documents','Documents']].map(([v,l])=>`<option value="${v}"${(t.typeFilter||'all')===v?' selected':''}>${l}</option>`).join('')}</select>`}
+// Portrait / Landscape: measure the pictures not measured yet, 500 per call, and filter again as
+// sizes arrive (an unmeasured picture shows until then). Stops when the tab moves on.
+async function measureOrient(pane,t,tf){
+  if(t._measuring)return; t._measuring=true;
+  try{
+    for(;;){
+      const todo=t.entries.concat(t.searchResults||[]).filter(e=>e.isImage&&!e.dims&&!e._dimsAsked).slice(0,500);
+      if(!todo.length)break;
+      todo.forEach(e=>{e._dimsAsked=true;});
+      let got={}; try{ got=await api.dims(todo.map(e=>e.path))||{}; }catch{}
+      todo.forEach(e=>{ if(got[e.path]) e.dims=got[e.path]; });
+      if(tabOfPane(pane)!==t||(t.typeFilter||'all')!==tf)break;
+      // still marked as measuring, so the filterEnt below does not start a second loop
+      filterEnt(pane);
+    }
+  } finally { t._measuring=false; }
+}
 // Enter = search subfolders now (skip the debounce); Escape = clear the search and return to the folder.
 function searchKey(e){
   e.stopPropagation();

@@ -12,6 +12,20 @@ async function dims(open, fp) {
   return { w: info.width, h: info.height }; // upright; the aspect is all that is needed
 }
 
+// Width and height as each picture is SHOWN (orientation tags 5-8 are a quarter turn), from
+// the header alone: nothing is decoded, so Explorer's Portrait / Landscape filter measures a
+// folder of thousands in seconds. null for a file that cannot be read.
+async function dimsMany(sharp, paths) {
+  const out = [];
+  for (const fp of paths) {
+    try {
+      const m = await sharp(fp).metadata();
+      out.push(m.width && m.height ? (m.orientation >= 5 ? [m.height, m.width] : [m.width, m.height]) : null);
+    } catch { out.push(null); }
+  }
+  return out;
+}
+
 // One picture filling one space of the wallpaper. At zoom 1 the picture is scaled to just cover
 // the space (`sw` x `sh`); `z` (ZOOM_MIN..ZOOM_MAX, never below "the whole picture shows") scales
 // it from there: above 1 a smaller part shows, bigger; below 1 the picture gets smaller than its
@@ -81,7 +95,7 @@ async function compose(sharp, open, { paths, W, H, out, focus = [], par = 1 }) {
   return { ok: 1, cells };
 }
 
-module.exports = { dims, compose, FILLS, ZOOM_MAX };
+module.exports = { dims, dimsMany, compose, FILLS, ZOOM_MAX };
 
 if (require.main === module) {
   const sharp = require('sharp');
@@ -91,7 +105,9 @@ if (require.main === module) {
     let r;
     try {
       const req = JSON.parse(process.argv[2] || '{}');
-      r = req.op === 'dims' ? { ok: 1, ...(await dims(open, req.path)) } : await compose(sharp, open, { ...req, par: 4 });
+      r = req.op === 'dims' ? { ok: 1, ...(await dims(open, req.path)) }
+        : req.op === 'dimsMany' ? { ok: 1, dims: await dimsMany(sharp, req.paths || []) }
+        : await compose(sharp, open, { ...req, par: 4 });
     } catch (e) { r = { ok: 0, error: e.message }; }
     process.stdout.write(JSON.stringify(r));
   })();

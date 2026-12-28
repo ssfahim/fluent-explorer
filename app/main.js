@@ -1266,8 +1266,29 @@ async function wallRun(req) {
   if (!sharp) throw new Error('no image library');
   return inProcess(() => req.op === 'dims'
     ? WW.dims(wallInput, req.path).then(d => ({ ok: 1, ...d }))
+    : req.op === 'dimsMany' ? WW.dimsMany(sharp, req.paths || []).then(d => ({ ok: 1, dims: d }))
     : WW.compose(sharp, wallInput, req));
 }
+// Picture sizes for Explorer's Portrait / Landscape filter, as shown. Header reads in the wall
+// worker, 500 at a time; remembered by path, size and time, so a folder is measured once.
+const dimsCache = new Map();
+ipcMain.handle('fs:dims', async (_, paths) => {
+  const list = (Array.isArray(paths) ? paths : []).filter(p => typeof p === 'string' && path.isAbsolute(p)
+    && IMG_EXT.has(path.extname(p).toLowerCase().slice(1))).slice(0, 500);
+  const out = {}, todo = [], key = {};
+  for (const p of list) {
+    try { const s = await fs.promises.stat(p); key[p] = p + '|' + s.size + '|' + s.mtimeMs; } catch { continue; }
+    if (dimsCache.has(key[p])) out[p] = dimsCache.get(key[p]); else todo.push(p);
+  }
+  if (todo.length) {
+    let dims = [];
+    try { dims = (await wallRun({ op: 'dimsMany', paths: todo })).dims || []; } catch {}
+    // ponytail: a plain size cap, cleared whole; an LRU if folders this big get common
+    if (dimsCache.size > 100000) dimsCache.clear();
+    todo.forEach((p, i) => { if (dims[i]) { dimsCache.set(key[p], dims[i]); out[p] = dims[i]; } });
+  }
+  return out;
+});
 async function wallDims(fp) { const r = await wallRun({ op: 'dims', path: fp }); return { w: r.w, h: r.h }; }
 function wallScreen() {
   const d = screen.getPrimaryDisplay();
