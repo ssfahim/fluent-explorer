@@ -1265,6 +1265,9 @@ async function wallRun(req) {
     // Sizes for the Show filter come from any file in a folder: one that broke the worker must
     // not be read again inside Electron (decoding here crashes the whole app). It stays unmeasured.
     if (req.op === 'dimsMany') return { ok: 1, dims: [] };
+    // A merge decodes several full pictures at once: retried here it could take the app down
+    // (SIGTRAP), so it fails with a message instead.
+    if (req.op === 'join') throw new Error('the pictures could not be merged');
   }
   if (!sharp) throw new Error('no image library');
   return inProcess(() => req.op === 'dims'
