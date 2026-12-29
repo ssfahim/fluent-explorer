@@ -4,7 +4,8 @@ One job: prove the pure parts. `wall-layout.test.js` covers the layout and saved
 `wall-worker.test.js` composes real (made-up) pictures with `sharp`; `mounts.test.js` covers the
 private mount points (symlinks refused, names kept inside the folder, `/proc/mounts` parsing);
 `args.test.js` covers the launch command line (folders, files, `file://`, `--fresh`);
-`orient.test.js` covers the Portrait / Landscape filter rules.
+`orient.test.js` covers the Portrait / Landscape filter rules; `join-layout.test.js` the Merge
+layout (sizes, order, the size cap) and `join-worker.test.js` draws real (made-up) merges with `sharp`.
 
 ## Inputs
 - Working (this run): the test for the file you changed

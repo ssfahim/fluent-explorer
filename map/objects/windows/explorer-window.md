@@ -25,6 +25,8 @@ A virtual list: only the rows near the screen exist (`windows/explorer.html::vRe
 - Dialogs: `windows/dialog.js::fxDialog` (in the page, role=dialog; Electron has no `prompt()`); empty-space menu `windows/explorer.html::showBgCtx`
 - Address bar with the folder arrows `windows/explorer.html::renderABar`
 - Portrait / Landscape in the type filter: `windows/orient.js::fxOrientOk` (a square is landscape, an unmeasured picture stays), sizes measured as the folder shows by `windows/explorer.html::measureOrient` through `app/main.js::fs:dims` (header reads in `workers/wall-worker.js::dimsMany`, orientation tag applied, cached by path, size and time)
+- Portrait / Landscape toolbar buttons `windows/explorer.html::toggleOrient` (both they and the Show list go through `windows/explorer.html::setTypeFilter`)
+- Merge pictures into one `windows/explorer.html::mergeSel` → `windows/merge-ui.js::fxMerge` (preview and size line from `windows/join-layout.js::joinLayout`) → `app/main.js::fs:merge` (new "<name> merged.jpg", never an overwrite) → `workers/wall-worker.js::join`
 - Thumbnails `windows/explorer.html::THUMBNAIL PIPELINE`; drag and drop `windows/explorer.html::DRAG & DROP`; right-click menu `windows/explorer.html::CONTEXT MENU`; playing several videos `windows/explorer.html::playVideos` (`app/play-videos.js::playVideos`); keys `windows/explorer.html::═══ KEYBOARD`
 - Created by `app/main.js::createExplorerWindow`
 

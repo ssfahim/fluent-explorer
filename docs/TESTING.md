@@ -8,6 +8,12 @@
 
 Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.36.0 — Portrait / Landscape buttons, Merge pictures into one
+
+- [ ] Toolbar: Portrait shows only taller-than-wide pictures, Landscape only wide and square ones; the pressed one is highlighted, a second click goes back to everything, and the Show list next to search follows.
+- [ ] Select 2+ pictures → Merge (toolbar) or right-click → "Merge N pictures into one…": the pictures show in folder order. Side by side / Top to bottom and Match the smallest / largest change the preview and the "Result: W × H" line; ← → (↑ ↓) reorder, × leaves one out (never below two).
+- [ ] Save: "<first> merged.jpg" appears next to the first picture, selected, with the size the line said; the originals are unchanged. Saving the same again gives "<first> merged (2).jpg", never an overwrite. Cancel or Esc saves nothing. Merge with fewer than two pictures selected says to select two or more.
+
 ## v1.35.0 — Portrait / Landscape filter
 
 - [ ] In a folder of mixed pictures, Show → Portrait pictures: only taller-than-wide ones (and folders); Landscape pictures: wide and square ones. A phone photo stored sideways counts the way it is shown. Ctrl+A picks exactly the pictures shown. Changing folder resets Show to All.

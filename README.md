@@ -264,6 +264,8 @@ See [docs/TESTING.md](docs/TESTING.md) for a verification checklist.
 - **Open terminal** in current folder (toolbar button or right-click)
 - **Play several videos together**: select them and press Enter (or right-click → "Play N videos"), or right-click a folder → "Play videos in this folder". They open in one window of your default player
 - **Portrait / Landscape filter**: the Show list next to search has "Portrait pictures" and "Landscape pictures" (a square counts as landscape; a phone photo stored sideways counts the way it is shown). Folders stay, Ctrl+A then picks just those pictures. A folder of 1,500 pictures is sorted in about a second and a half.
+- **Portrait / Landscape buttons** in the toolbar do the same in one click; click again for everything
+- **Merge pictures into one**: select 2 or more pictures → Merge (toolbar or right-click). Side by side or top to bottom, all matched to the smallest (nothing gets blurry) or the largest, reorder or leave one out in the preview, then save. A new "<name> merged.jpg" goes next to the first picture; nothing is cropped and the originals are not changed
 - Cut / Copy / Paste with **global clipboard** (works across tabs and windows)
 - **Shift+Delete** for permanent deletion (bypasses trash, with confirmation dialog)
 - Drag and drop files into folders to copy
