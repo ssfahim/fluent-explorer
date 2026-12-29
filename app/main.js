@@ -1298,8 +1298,8 @@ ipcMain.handle('fs:dims', async (_, paths) => {
 });
 // MERGE: several pictures made into ONE new picture for good (side by side or top to bottom),
 // saved next to the first as "<name> merged.jpg". The originals are never touched, and the new
-// file never replaces one already there: it is drawn under a hidden name, then linked (or copied)
-// to the first free name, which fails rather than overwrite.
+// file never replaces one already there: it is drawn in a private hidden folder, then linked (or
+// copied) to the first free name, which fails rather than overwrite.
 const MERGE_MAX = 50;
 ipcMain.handle('fs:merge', async (_, paths, opts) => {
   let list;
@@ -1307,8 +1307,12 @@ ipcMain.handle('fs:merge', async (_, paths, opts) => {
   if (list.length < 2 || list.length > MERGE_MAX) return { ok: 0, error: `Pick 2 to ${MERGE_MAX} pictures.` };
   const o = opts || {}, dir = o.dir === 'v' ? 'v' : 'h', size = o.size === 'largest' ? 'largest' : 'smallest';
   const folder = path.dirname(list[0]), stem = path.basename(list[0], path.extname(list[0]));
-  const tmp = path.join(folder, `.fx-merge-${process.pid}-${Date.now()}.jpg`);
+  let priv = null;
   try {
+    // Drawn inside a private folder (random name, 0700) on the same drive: nobody can plant a
+    // link under a name we will write, and the finished file can still be hard-linked out.
+    priv = await fs.promises.mkdtemp(path.join(folder, '.fx-merge-'));
+    const tmp = path.join(priv, 'merged.jpg');
     const r = await wallRun({ op: 'join', paths: list, dir, size, out: tmp });
     for (let k = 1; k < 1000; k++) {
       const name = `${stem} merged${k === 1 ? '' : ` (${k})`}.jpg`, dest = path.join(folder, name);
@@ -1321,8 +1325,8 @@ ipcMain.handle('fs:merge', async (_, paths, opts) => {
       return { ok: 1, path: dest, name, w: r.w, h: r.h };
     }
     return { ok: 0, error: 'too many merged pictures with this name' };
-  } catch (e) { return { ok: 0, error: e.message }; }
-  finally { fs.promises.unlink(tmp).catch(() => {}); }
+  } catch (e) { return { ok: 0, error: ['EACCES', 'EPERM', 'EROFS'].includes(e.code) ? 'this folder can’t be written to' : e.message }; }
+  finally { if (priv) fs.promises.rm(priv, { recursive: true, force: true }).catch(() => {}); }
 });
 async function wallDims(fp) { const r = await wallRun({ op: 'dims', path: fp }); return { w: r.w, h: r.h }; }
 function wallScreen() {
