@@ -1265,11 +1265,15 @@ async function wallRun(req) {
     // Sizes for the Show filter come from any file in a folder: one that broke the worker must
     // not be read again inside Electron (decoding here crashes the whole app). It stays unmeasured.
     if (req.op === 'dimsMany') return { ok: 1, dims: [] };
+    // A merge decodes several full pictures at once: retried here it could take the app down
+    // (SIGTRAP), so it fails with a message instead.
+    if (req.op === 'join') throw new Error('the pictures could not be merged');
   }
   if (!sharp) throw new Error('no image library');
   return inProcess(() => req.op === 'dims'
     ? WW.dims(wallInput, req.path).then(d => ({ ok: 1, ...d }))
     : req.op === 'dimsMany' ? WW.dimsMany(sharp, req.paths || []).then(d => ({ ok: 1, dims: d }))
+    : req.op === 'join' ? WW.join(sharp, wallInput, req)
     : WW.compose(sharp, wallInput, req));
 }
 // Picture sizes for Explorer's Portrait / Landscape filter, as shown. Header reads in the wall
@@ -1291,6 +1295,38 @@ ipcMain.handle('fs:dims', async (_, paths) => {
     batch.forEach((p, i) => { if (dims[i]) { dimsCache.set(key[p], dims[i]); out[p] = dims[i]; } });
   }
   return out;
+});
+// MERGE: several pictures made into ONE new picture for good (side by side or top to bottom),
+// saved next to the first as "<name> merged.jpg". The originals are never touched, and the new
+// file never replaces one already there: it is drawn in a private hidden folder, then linked (or
+// copied) to the first free name, which fails rather than overwrite.
+const MERGE_MAX = 50;
+ipcMain.handle('fs:merge', async (_, paths, opts) => {
+  let list;
+  try { list = (Array.isArray(paths) ? paths : []).map(wallPath); } catch { return { ok: 0, error: 'Only pictures can be merged.' }; }
+  if (list.length < 2 || list.length > MERGE_MAX) return { ok: 0, error: `Pick 2 to ${MERGE_MAX} pictures.` };
+  const o = opts || {}, dir = o.dir === 'v' ? 'v' : 'h', size = o.size === 'largest' ? 'largest' : 'smallest';
+  const folder = path.dirname(list[0]), stem = path.basename(list[0], path.extname(list[0]));
+  let priv = null;
+  try {
+    // Drawn inside a private folder (random name, 0700) on the same drive: nobody can plant a
+    // link under a name we will write, and the finished file can still be hard-linked out.
+    priv = await fs.promises.mkdtemp(path.join(folder, '.fx-merge-'));
+    const tmp = path.join(priv, 'merged.jpg');
+    const r = await wallRun({ op: 'join', paths: list, dir, size, out: tmp });
+    for (let k = 1; k < 1000; k++) {
+      const name = `${stem} merged${k === 1 ? '' : ` (${k})`}.jpg`, dest = path.join(folder, name);
+      try { await fs.promises.link(tmp, dest); }
+      catch (e) {
+        if (e.code === 'EEXIST') continue;
+        try { await fs.promises.copyFile(tmp, dest, fs.constants.COPYFILE_EXCL); } // no hard links here
+        catch (e2) { if (e2.code === 'EEXIST') continue; throw e2; }
+      }
+      return { ok: 1, path: dest, name, w: r.w, h: r.h };
+    }
+    return { ok: 0, error: 'too many merged pictures with this name' };
+  } catch (e) { return { ok: 0, error: ['EACCES', 'EPERM', 'EROFS'].includes(e.code) ? 'this folder can’t be written to' : e.message }; }
+  finally { if (priv) fs.promises.rm(priv, { recursive: true, force: true }).catch(() => {}); }
 });
 async function wallDims(fp) { const r = await wallRun({ op: 'dims', path: fp }); return { w: r.w, h: r.h }; }
 function wallScreen() {

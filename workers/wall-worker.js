@@ -3,6 +3,7 @@
 // same reason thumbnails run in thumb-worker.js. main.js also requires this file for its
 // one-at-a-time fallback when no `node` is installed.
 const { wallLayout } = require('./wall-layout');
+const { joinLayout } = require('../windows/join-layout');
 
 const FILLS = 1.2; // width/height at or above this fills a wide screen on its own
 const BLACK = { r: 0, g: 0, b: 0 };
@@ -95,7 +96,25 @@ async function compose(sharp, open, { paths, W, H, out, focus = [], par = 1 }) {
   return { ok: 1, cells };
 }
 
-module.exports = { dims, dimsMany, compose, FILLS, ZOOM_MAX };
+// Several pictures merged into one new picture, kept for good (Explorer's "Merge N pictures into
+// one"): side by side or top to bottom, each whole (nothing cropped), see-through parts white.
+// Sizes come from the headers as each picture is shown; the result is written to `out`.
+const WHITE = { r: 255, g: 255, b: 255 };
+async function join(sharp, open, { paths, dir, size, out, par = 1 }) {
+  const shown = await dimsMany(sharp, paths);
+  const L = joinLayout(shown, dir, size);
+  if (!L) throw new Error(shown.some(d => !d) ? 'a picture can’t be read' : 'pick two or more pictures');
+  const parts = await mapLimit(paths, par, async (fp, i) => {
+    const c = L.cells[i];
+    const input = await (await open(fp)).resize(c.w, c.h, { fit: 'fill' }).flatten({ background: WHITE }).removeAlpha().raw().toBuffer();
+    return { input, raw: { width: c.w, height: c.h, channels: 3 }, left: c.x, top: c.y };
+  });
+  await sharp({ create: { width: L.W, height: L.H, channels: 3, background: WHITE }, limitInputPixels: false })
+    .composite(parts).jpeg({ quality: 95 }).toFile(out);
+  return { ok: 1, w: L.W, h: L.H };
+}
+
+module.exports = { dims, dimsMany, compose, join, FILLS, ZOOM_MAX };
 
 if (require.main === module) {
   const sharp = require('sharp');
@@ -107,6 +126,7 @@ if (require.main === module) {
       const req = JSON.parse(process.argv[2] || '{}');
       r = req.op === 'dims' ? { ok: 1, ...(await dims(open, req.path)) }
         : req.op === 'dimsMany' ? { ok: 1, dims: await dimsMany(sharp, req.paths || []) }
+        : req.op === 'join' ? await join(sharp, open, { ...req, par: 4 })
         : await compose(sharp, open, { ...req, par: 4 });
     } catch (e) { r = { ok: 0, error: e.message }; }
     process.stdout.write(JSON.stringify(r));

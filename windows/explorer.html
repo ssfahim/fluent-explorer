@@ -137,7 +137,9 @@ body.fs .titlebar{display:none}
 <script src="icons.js"></script>
 <script src="vlist.js"></script>
 <script src="orient.js"></script>
+<script src="join-layout.js"></script>
 <script src="dialog.js"></script>
+<script src="merge-ui.js"></script>
 <script src="wallpaper-ui.js"></script>
 <script>
 // ── Accessibility names ──
@@ -415,6 +417,15 @@ function toggleSplit(){
   renderTB();renderPaneHdrs();saveSession();
 }
 
+// The Show filter: from the list next to the search box, or the Portrait / Landscape buttons.
+function setTypeFilter(v){const t=ct();if(!t)return;t.typeFilter=v;t.sel=new Set();t.cursor=null;t.anchor=null;
+  const f=document.getElementById('typeFilter');if(f)f.value=v;renderTB();filterEnt(focusedPane())}
+function toggleOrient(v){const t=ct();if(t)setTypeFilter(t.typeFilter===v?'all':v)}
+// MERGE: the selected pictures, in the order the folder shows them, into one new picture.
+function mergeSel(paths){const t=ct();if(!t)return;
+  const list=paths||t.filtered.filter(e=>e.isImage&&t.sel.has(e.name)).map(e=>e.path);
+  fxMerge(list,{onSaved:async p=>{const dir=p.slice(0,p.lastIndexOf('/'))||'/';if(ct()!==t||(t.path.replace(/\/+$/,'')||'/')!==dir)return;
+    await addEntries([p]);t.sel=new Set([p.split('/').pop()]);syncSelectionCSS(focusedPane());updStat()}})}
 function renderTB(){
   const t=ct()||{vm:'grid',sortBy:'name',sortAsc:true,groupBy:'none'};
   const ar=t.sortAsc?'▲':'▼';
@@ -426,6 +437,8 @@ function renderTB(){
     <button class="tb" onclick="showSelectMenu(this)" aria-label="Select menu" aria-haspopup="menu" title="Select all, none, invert, or all pictures / videos / documents">${FxIcon('chevronDown')}</button><div class="sp"></div>
     <button class="tb" onclick="api.openTerminal(ct().path)" aria-label="Open terminal here" title="Open a terminal here">${FxIcon('terminal')}</button>
     <button class="tb" onclick="openPhotosGallery()" aria-label="Photos" title="Open this folder in Photos">${FxIcon('image')}<span class="lbl"> Photos</span></button>
+    <button class="tb${t.typeFilter==='portrait'?' a':''}" onclick="toggleOrient('portrait')" aria-label="Portrait pictures only" aria-pressed="${t.typeFilter==='portrait'}" title="Show only portrait pictures (taller than wide). Click again for everything">${FxIcon('portrait')}<span class="lbl"> Portrait</span></button><button class="tb${t.typeFilter==='landscape'?' a':''}" onclick="toggleOrient('landscape')" aria-label="Landscape pictures only" aria-pressed="${t.typeFilter==='landscape'}" title="Show only landscape pictures (wider than tall). Click again for everything">${FxIcon('landscape')}<span class="lbl"> Landscape</span></button>
+    <button class="tb" onclick="mergeSel()" aria-label="Merge pictures" title="Merge the selected pictures into one new picture, side by side or top to bottom">${FxIcon('merge')}<span class="lbl"> Merge</span></button>
     <button class="tb" onclick="Wall.recent()" aria-label="Wallpapers" title="Your wallpaper now, recent ones, or a new one">${FxIcon('wallpaper')}<span class="lbl"> Wallpapers</span></button>
     <button class="tb${splitOn?' a':''}" onclick="toggleSplit()" aria-label="Split view" aria-pressed="${splitOn}" title="Split view (two panes side by side)">${FxIcon('split')}<span class="lbl"> Split</span></button><div style="flex:1"></div>
     <select id="icon-size" aria-label="Icon size" onchange="setIconSize(this.value)" title="Icon size">
@@ -608,7 +621,7 @@ async function refreshAllPanes(){
 if(window.api&&window.api.onRefresh) window.api.onRefresh(refreshAllPanes);
 
 // Each › after a folder opens a menu of the folders inside it, like Windows' address bar.
-function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);const sep=d=>`<span class="psep" data-dir="${escAttr(d)}" title="Folders in ${escAttr(d.split('/').pop()||'/')}">›</span>`;let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){ph+=sep(acc||'/');acc+='/'+parts[i];ph+=`<span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}ph+=sep(acc||'/');document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" aria-label="Back" title="Back (Alt+Left)" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" aria-label="Forward" title="Forward (Alt+Right)" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" aria-label="Up" title="Up (Alt+Up)" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" role="group" aria-label="Current folder: ${escAttr(t.path)}" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)" aria-hidden="true">${FxIcon('search')}</span><input id="searchBox" aria-label="Search" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div><select id="typeFilter" aria-label="Show" title="Show only pictures (or only portrait or landscape ones), videos or documents (Ctrl+A then selects just those)" onchange="const t=ct();t.typeFilter=this.value;t.sel=new Set();t.cursor=null;t.anchor=null;filterEnt(focusedPane())">${[['all','All'],['pictures','Pictures'],['portrait','Portrait pictures'],['landscape','Landscape pictures'],['videos','Videos'],['documents','Documents']].map(([v,l])=>`<option value="${v}"${(t.typeFilter||'all')===v?' selected':''}>${l}</option>`).join('')}</select>`}
+function renderABar(){const t=ct(),parts=t.path.split('/').filter(Boolean);const sep=d=>`<span class="psep" data-dir="${escAttr(d)}" title="Folders in ${escAttr(d.split('/').pop()||'/')}">›</span>`;let ph=`<span class="ps${!parts.length?' c':''}" data-path="/">/</span>`;let acc='';for(let i=0;i<parts.length;i++){ph+=sep(acc||'/');acc+='/'+parts[i];ph+=`<span class="ps${i===parts.length-1?' c':''}" data-path="${escAttr(acc)}">${escAttr(parts[i])}</span>`}ph+=sep(acc||'/');document.getElementById('abar').innerHTML=`<button class="nb" onclick="goBack()" aria-label="Back" title="Back (Alt+Left)" ${t.hi<=0?'disabled':''}>←</button><button class="nb" onclick="goFwd()" aria-label="Forward" title="Forward (Alt+Right)" ${t.hi>=t.hist.length-1?'disabled':''}>→</button><button class="nb" onclick="goUp()" aria-label="Up" title="Up (Alt+Up)" ${t.path==='/'?'disabled':''}>↑</button><div class="pb" role="group" aria-label="Current folder: ${escAttr(t.path)}" onclick="if(event.target===this)editAddress()" title="Click to type a path (Ctrl+L)">${ph}</div><div class="sbox"><span style="font-size:13px;color:var(--t3)" aria-hidden="true">${FxIcon('search')}</span><input id="searchBox" aria-label="Search" value="${escAttr(t.search||'')}" oninput="onSearchInput(this.value)" onkeydown="searchKey(event)" placeholder="Search ${escAttr(t.path.split('/').filter(Boolean).pop()||'/')}"><span class="sspin" title="Searching subfolders"></span></div><select id="typeFilter" aria-label="Show" title="Show only pictures (or only portrait or landscape ones), videos or documents (Ctrl+A then selects just those)" onchange="setTypeFilter(this.value)">${[['all','All'],['pictures','Pictures'],['portrait','Portrait pictures'],['landscape','Landscape pictures'],['videos','Videos'],['documents','Documents']].map(([v,l])=>`<option value="${v}"${(t.typeFilter||'all')===v?' selected':''}>${l}</option>`).join('')}</select>`}
 // Portrait / Landscape: measure the pictures not measured yet, 500 per call, and filter again as
 // sizes arrive (an unmeasured picture shows until then). Stops when the tab moves on.
 async function measureOrient(pane,t){
@@ -1210,6 +1223,7 @@ const m=fillCtx([
   isImage&&['🖼️ View in Photos',()=>{openItem(path,false,true);hideCtx()}],
   isImage&&window.Wall&&Wall.editing()&&(selImgs.length>=2&&selImgs.includes(path)?[`➕ Add ${selImgs.length} pictures to the wallpaper being edited`,()=>{hideCtx();Wall.addPaths(selImgs)}]:['➕ Add to the wallpaper being edited',()=>{hideCtx();Wall.addPaths([path])}]),
   isImage&&selImgs.length>=2&&selImgs.includes(path)&&[`🖥️ Set ${selImgs.length} pictures as wallpaper`,()=>{hideCtx();Wall.setMany(selImgs)}],
+  isImage&&selImgs.length>=2&&selImgs.includes(path)&&[`🧷 Merge ${selImgs.length} pictures into one…`,()=>{hideCtx();mergeSel(selImgs)}],
   isImage&&window.Wall&&[selImgs.length>=2&&selImgs.includes(path)?`🗂 Save ${selImgs.length} pictures for a wallpaper later`:'🗂 Save for a wallpaper later',()=>{hideCtx();Wall.save(selImgs.length>=2&&selImgs.includes(path)?selImgs:[path])}],
   isImage&&['🖥️ Set as wallpaper',()=>{hideCtx();Wall.set(path)}],
   isImage&&['🧩 Wallpaper with several pictures…',()=>{hideCtx();Wall.startWith(path)}],
