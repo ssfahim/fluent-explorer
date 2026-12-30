@@ -3,6 +3,8 @@
 // equal height; inside a row each picture's width follows its own shape (wide pictures get
 // more room), so a row crops all its pictures by the same small amount. Of every way to split
 // them, the one that cuts off the least wins (fewer rows on a tie).
+// The editor's Layout choice can instead ask for 'row' (side by side: one row, every picture as
+// wide as the others, whatever its shape) or 'col' (top to bottom: one picture per row).
 function compositions(n, r) { // every ordered way to write n as r positive parts
   if (r === 1) return [[n]];
   const out = [];
@@ -10,8 +12,15 @@ function compositions(n, r) { // every ordered way to write n as r positive part
   return out;
 }
 
-function wallLayout(aspects, W, H, maxRows = 3) {
-  const n = aspects.length;
+function wallLayout(aspects, W, H, mode = 'auto') {
+  const n = aspects.length, maxRows = 3;
+  if (mode === 'row' || mode === 'col') {
+    const L = mode === 'row' ? W : H;
+    return aspects.map((_, i) => {
+      const a = Math.round((i * L) / n), b = Math.round(((i + 1) * L) / n);
+      return mode === 'row' ? { x: a, y: 0, w: b - a, h: H } : { x: 0, y: a, w: W, h: b - a };
+    });
+  }
   let best = null;
   for (let r = 1; r <= Math.min(maxRows, n); r++) {
     for (const sizes of compositions(n, r)) {

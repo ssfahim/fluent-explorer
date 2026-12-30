@@ -119,3 +119,29 @@ test('byteBatches: one item bigger than the limit still goes, alone', () => {
   assert.deepStrictEqual(byteBatches(['a'.repeat(50), 'b'], 10), [['a'.repeat(50)], ['b']]);
   assert.deepStrictEqual(byteBatches([], 10), []);
 });
+
+// The Layout choice in the editor: Auto (above), Side by side, Top to bottom.
+test('side by side: five portraits in one row, even where Auto would make two rows', () => {
+  assert.ok(rows(wallLayout(Array(5).fill(P), W, H)) >= 2, 'auto splits them');
+  const c = wallLayout(Array(5).fill(P), W, H, 'row'); tiles(c);
+  assert.strictEqual(rows(c), 1);
+  for (let i = 1; i < 5; i++) assert.ok(c[i].x > c[i - 1].x);
+});
+test('side by side: a landscape gets the same width as the portraits (cropped or squeezed to fit)', () => {
+  const c = wallLayout([L, P, P, P, P], W, H, 'row'); tiles(c);
+  assert.strictEqual(rows(c), 1);
+  assert.ok(Math.max(...c.map(x => x.w)) - Math.min(...c.map(x => x.w)) <= 1);
+});
+test('side by side holds all ten', () => {
+  const c = wallLayout(Array(10).fill(L), W, H, 'row'); tiles(c); assert.strictEqual(rows(c), 1);
+});
+test('top to bottom: one picture per row, in order, full width, same height', () => {
+  const c = wallLayout([L, P, L], W, H, 'col'); tiles(c);
+  assert.strictEqual(rows(c), 3);
+  for (const x of c) assert.strictEqual(x.w, W);
+  assert.ok(c[1].y > c[0].y && c[2].y > c[1].y);
+  assert.ok(Math.max(...c.map(x => x.h)) - Math.min(...c.map(x => x.h)) <= 1);
+});
+test('an unknown layout is Auto', () => {
+  assert.deepStrictEqual(wallLayout(Array(5).fill(P), W, H, 'junk'), wallLayout(Array(5).fill(P), W, H));
+});

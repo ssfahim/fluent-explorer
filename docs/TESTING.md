@@ -8,6 +8,14 @@
 
 Before any manual round: `node _tools/check-scripts.js` (a syntax error in a page's inline script blanks that window).
 
+## v1.37.0 — Wallpaper: Layout, turn, straighten, mirror, squeeze
+
+- [ ] Editor with 5 pictures (portrait and landscape mixed): Layout → Side by side puts all 5 in one row, all the same width (a landscape one is cropped to a portrait slot); Top to bottom gives one per row; Auto goes back to the rows that cut off least. Drags and zooms stay.
+- [ ] Pictures not dragged or zoomed fill their space (no black bars), also in the narrow Side by side slots.
+- [ ] Click a picture (white outline): "Picture N" tools. Turn left / Turn right turn it a quarter, Mirror flips it (lit while on). Straighten tilts it live while dragging and remakes it on release, with no black corners; double-click the slider for none. Squeeze 0–100 % stretches it toward its slot so less is cut off. Reset undoes all four.
+- [ ] One portrait picture alone: Turn right makes it wide and it fills the screen.
+- [ ] Set it, then Recent → edit it: the layout and every turn, tilt, mirror and squeeze come back.
+
 ## v1.36.0 — Portrait / Landscape buttons, Merge pictures into one
 
 - [ ] Toolbar: Portrait shows only taller-than-wide pictures, Landscape only wide and square ones; the pressed one is highlighted, a second click goes back to everything, and the Show list next to search follows.

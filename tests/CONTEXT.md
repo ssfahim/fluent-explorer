@@ -5,7 +5,8 @@ One job: prove the pure parts. `wall-layout.test.js` covers the layout and saved
 private mount points (symlinks refused, names kept inside the folder, `/proc/mounts` parsing);
 `args.test.js` covers the launch command line (folders, files, `file://`, `--fresh`);
 `orient.test.js` covers the Portrait / Landscape filter rules; `join-layout.test.js` the Merge
-layout (sizes, order, the size cap) and `join-worker.test.js` draws real (made-up) merges with `sharp`.
+layout (sizes, order, the size cap) and `join-worker.test.js` draws real (made-up) merges with `sharp`;
+`turn.test.js` covers a wallpaper picture's turn, straighten and squeeze rules.
 
 ## Inputs
 - Working (this run): the test for the file you changed

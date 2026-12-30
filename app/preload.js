@@ -105,6 +105,7 @@ contextBridge.exposeInMainWorld('api', {
   wallSave: list => ipcRenderer.invoke('wall:save', list),
   wallShuffle: focus => ipcRenderer.invoke('wall:shuffle', focus),
   wallArrange: (list, focus, pool) => ipcRenderer.invoke('wall:arrange', list, focus, pool),
+  wallLayout: (mode, focus) => ipcRenderer.invoke('wall:layout', mode, focus),
   wallAdd: () => ipcRenderer.invoke('wall:add'),
   wallNew: () => ipcRenderer.invoke('wall:new'),
   wallPreviewSet: focus => ipcRenderer.invoke('wall:previewSet', focus),

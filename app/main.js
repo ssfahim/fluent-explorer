@@ -1252,6 +1252,7 @@ async function wallInput(fp) {
 // Electron crashed the whole app (SIGTRAP). With no `node`, it runs here one job at a time.
 const WW = require('../workers/wall-worker');
 const { wallOrder, wallHomeDir, wallAdd, wallSavedMerge, wallMove, wallMoveMany, byteBatches } = require('../workers/wall-layout');
+const { shapeOf } = require('../windows/turn');
 async function wallRun(req) {
   const nodeBin = findNode();
   if (nodeBin) {
@@ -1369,7 +1370,8 @@ function wallHistory(change) {
         const paths = Array.isArray(e.paths) ? e.paths.filter(p => typeof p === 'string') : [];
         const pool = Array.isArray(e.pool) ? e.pool.filter(p => typeof p === 'string') : [];
         return { file: e.file, paths, pool: [...new Set([...paths, ...pool])],
-          focus: e.focus && typeof e.focus === 'object' ? e.focus : {}, t: Number(e.t) || 0 };
+          focus: e.focus && typeof e.focus === 'object' ? e.focus : {}, t: Number(e.t) || 0,
+          layout: WALL_LAYOUTS.includes(e.layout) ? e.layout : 'auto' };
       });
     const named = new Set(list.map(e => e.file));
     for (const f of onDisk) if (!named.has(f)) list.push({ file: f, paths: [], pool: [], focus: {}, t: Number(path.basename(f).slice(5, -4)) || 0 });
@@ -1450,7 +1452,7 @@ ipcMain.handle('wall:recentEdit', async (ev, id) => {
     let paths = await there(e.paths);
     if (!paths.length) paths = pool.slice(0, WALL_MAX); // only set-aside ones are left: start from those
     if (!paths.length) return { ok: 0, error: 'its pictures were moved or deleted' };
-    wallStart();
+    wallStart(); wallMode = e.layout;
     const r = await wallOp(() => wallPreview(paths, wallFocus(pool, e.focus), pool));
     wallChanged(ev, r);
     if (r.ok) r.missing = new Set([...e.paths, ...e.pool]).size - pool.length;
@@ -1469,27 +1471,33 @@ ipcMain.handle('wall:recentRemove', async (_, id) => {
 });
 // PREVIEW FIRST: the wallpaper is composed and shown before anything on the desktop changes.
 // One preview at a time; Set renames it into place, Cancel deletes it.
-const WALL_PREV_RE = /^preview-\d+\.jpg$/;
+const WALL_PREV_RE = /^preview-\d+(-p\d+)?\.jpg$/; // a preview, and copies of its turned pictures
 let wallPending = null;         // { file, paths, pool, focus } of the preview on screen
 async function wallDropPreviews(keep) {
   try {
     for (const n of await fs.promises.readdir(WALL_DIR)) {
       const f = path.join(WALL_DIR, n);
-      if (WALL_PREV_RE.test(n) && f !== keep) await fs.promises.unlink(f);
+      if (WALL_PREV_RE.test(n) && f !== keep && !(keep && n.startsWith(path.basename(keep, '.jpg') + '-p'))) await fs.promises.unlink(f);
     }
   } catch {}
 }
 // Where the user dragged and zoomed each picture inside its space: { "<path>": { fx, fy, z } },
-// fx/fy 0-1, z the zoom (1 = just covers its space; the worker keeps it in range).
+// fx/fy 0-1, z the zoom (1 = just covers its space; the worker keeps it in range); and how it
+// was turned, straightened, mirrored and squeezed: r, t, m, q (see windows/turn.js).
 // Kept by path, so a picture stays where it was put when Shuffle moves it to another space.
 function wallFocus(paths, f) {
   const out = {};
   if (f && typeof f === 'object') for (const p of paths) {
     const v = Object.prototype.hasOwnProperty.call(f, p) ? f[p] : null;
-    if (v && Number.isFinite(v.fx) && Number.isFinite(v.fy)) {
-      out[p] = { fx: Math.min(1, Math.max(0, v.fx)), fy: Math.min(1, Math.max(0, v.fy)) };
-      if (Number.isFinite(v.z)) out[p].z = Math.min(WW.ZOOM_MAX, Math.max(0.05, v.z));
+    if (!v || typeof v !== 'object') continue;
+    const o = {};
+    if (Number.isFinite(v.fx) && Number.isFinite(v.fy)) {
+      Object.assign(o, { fx: Math.min(1, Math.max(0, v.fx)), fy: Math.min(1, Math.max(0, v.fy)) });
+      if (Number.isFinite(v.z)) o.z = Math.min(WW.ZOOM_MAX, Math.max(0.05, v.z));
     }
+    const sh = shapeOf(v);
+    for (const k of ['r', 't', 'm', 'q']) if (sh[k]) o[k] = sh[k];
+    out[p] = o; // even empty: Reset puts the picture back to as it came
   }
   return out;
 }
@@ -1597,9 +1605,12 @@ ipcMain.handle('wall:editorShow', () => { if (wallPending) wallEditorWin(); retu
 // quick adds from two windows both land. Cancel and Set bump wallGen: a picture still being
 // made for an edit that has ended is thrown away instead of reopening it.
 let wallOwner = 0, wallAdding = false, wallGen = 0, wallLast = null;
+// The editor's Layout choice for the wallpaper being edited: Auto, side by side or top to bottom.
+const WALL_LAYOUTS = ['auto', 'row', 'col'];
+let wallMode = 'auto';
 let wallQ = Promise.resolve();
 function wallOp(fn) { const run = wallQ.then(fn); wallQ = run.catch(() => {}); return run; }
-const wallMadeKey = (paths, focus) => JSON.stringify(paths.map(p => (focus && focus[p]) || null));
+const wallMadeKey = (paths, focus) => JSON.stringify([wallMode, ...paths.map(p => (focus && focus[p]) || null)]);
 async function wallPreview(paths, focus = {}, pool = paths) {
   const gen = wallGen;
   // The pictures to choose from: these, then everything saved for later, leaving out files that
@@ -1616,23 +1627,25 @@ async function wallPreview(paths, focus = {}, pool = paths) {
     if (paths.length) {
       await fs.promises.mkdir(WALL_DIR, { recursive: true });
       file = path.join(WALL_DIR, `preview-${Date.now()}.jpg`);
-      r = await wallRun({ op: 'compose', paths, focus: paths.map(p => focus[p] || null), ...scr, out: file });
+      r = await wallRun({ op: 'compose', paths, focus: paths.map(p => focus[p] || null), layout: wallMode, ...scr, out: file });
     }
     const stale = () => { if (gen === wallGen) return false; if (file) fs.promises.unlink(file).catch(() => {}); return true; };
     if (stale()) return { ok: 0, cancelled: 1 };
     await wallDropPreviews(file);
     if (stale()) return { ok: 0, cancelled: 1 }; // Cancel/Set landed meanwhile: never bring it back
     // `made`: the drags and zooms this picture was made with, so Set can tell it is out of date.
-    wallPending = { file, paths, pool, focus, made: wallMadeKey(paths, focus) };
+    wallPending = { file, paths, pool, focus, layout: wallMode, made: wallMadeKey(paths, focus) };
     // Each picture's space, so the window can let the user drag it (none for one narrow picture).
-    const cells = await Promise.all((r.cells || []).map(async (c, i) => ({ ...c, url: await resolveDisplayPath(paths[i]).then(wallUrl, () => null), path: paths[i] })));
+    // A turned picture shows the worker's turned copy; the others, the picture itself.
+    const cells = await Promise.all((r.cells || []).map(async (c, i) => ({ ...c, copy: undefined,
+      url: c.copy ? wallUrl(c.copy) : await resolveDisplayPath(paths[i]).then(wallUrl, () => null), path: paths[i] })));
     // On the wallpaper (in its order, with a display copy), then the saved ones: those get no
     // url here (there can be thousands); the editor loads their small thumbnails as they show.
     const pics = [
-      ...await Promise.all(paths.map(async p => ({ path: p, name: path.basename(p), on: true, url: await resolveDisplayPath(p).then(wallUrl, () => null) }))),
+      ...await Promise.all(paths.map(async p => ({ path: p, name: path.basename(p), on: true, shape: shapeOf(focus[p]), url: await resolveDisplayPath(p).then(wallUrl, () => null) }))),
       ...pool.slice(paths.length).map(p => ({ path: p, name: path.basename(p), on: false, url: null })),
     ];
-    wallLast = { ok: 1, url: file ? 'localthumb://' + file : null, count: paths.length, W: scr.W, H: scr.H, cells, pics, saved: savedShown, max: WALL_MAX, poolMax: WALL_POOL };
+    wallLast = { ok: 1, url: file ? 'localthumb://' + file : null, count: paths.length, W: scr.W, H: scr.H, cells, pics, saved: savedShown, max: WALL_MAX, poolMax: WALL_POOL, layout: wallMode };
     return { ...wallLast };
   } catch (e) { dbg({ event: 'wallpaper_preview_fail', error: e.message }); return { ok: 0, error: e.message }; }
 }
@@ -1668,7 +1681,7 @@ function wallOwn(wc) {
   wallOwner = wc.id;
   if (!wc.__wallWatch) { wc.__wallWatch = 1; wc.once('destroyed', () => { if (wallOwner === wc.id) { wallOwner = 0; wallBroadcast(); } }); }
 }
-function wallStart() { wallGen++; wallOwn(wallEditorWin().webContents); wallAdding = false; }
+function wallStart() { wallGen++; wallOwn(wallEditorWin().webContents); wallAdding = false; wallMode = 'auto'; }
 function wallEnd() { wallGen++; wallPending = null; wallOwner = 0; wallAdding = false; wallLast = null; wallBroadcast(); }
 ipcMain.handle('wall:inspect', async (_, p) => {
   try { const { w, h } = await wallDims(wallPath(p)); return { ok: 1, w, h, fills: w / h >= WW.FILLS }; }
@@ -1731,6 +1744,15 @@ ipcMain.handle('wall:arrange', (ev, list, f, pool) => wallOp(async () => {
   if (dropped.length) await wallSaved([], dropped);
   return wallPreview(next, { ...wallPending.focus, ...wallFocus(wallPending.paths, f) }, keep);
 }).then(r => wallChanged(ev, r)));
+// The Layout choice: made again with the same pictures, drags and zooms.
+ipcMain.handle('wall:layout', (ev, mode, f) => wallOp(async () => {
+  if (!wallPending) return { ok: 0, error: 'no preview' };
+  if (!WALL_LAYOUTS.includes(mode)) return { ok: 0, error: 'unknown layout' };
+  const was = wallMode; wallMode = mode;
+  const r = await wallPreview(wallPending.paths, { ...wallPending.focus, ...wallFocus(wallPending.paths, f) }, wallPending.pool);
+  if (!r.ok) wallMode = was; // not made: the editor still shows the old layout
+  return r;
+}).then(r => wallChanged(ev, r)));
 // Pick pictures from anywhere (a file dialog that opens in the folder most of them came from).
 async function wallChoose(ev, from) {
   const w = BrowserWindow.fromWebContents(ev.sender);
@@ -1782,9 +1804,10 @@ ipcMain.handle('wall:previewSet', (_, f) => wallOp(async () => {
     const file = path.join(WALL_DIR, `wall-${Date.now()}.jpg`); // a new name each time: the desktop caches by name
     await fs.promises.rename(pend.file, file);
     await wallApply(file);
+    wallDropPreviews(null); // its turned pictures' copies
     await wallHistory(l => { // already on disk, so it may have just been picked up as an unnamed one
       const i = l.findIndex(x => x.file === file); if (i >= 0) l.splice(i, 1);
-      l.push({ file, paths: pend.paths, pool: pend.paths, focus: pend.focus || {}, t: Date.now() }); // set-aside ones live in saved.json
+      l.push({ file, paths: pend.paths, pool: pend.paths, focus: pend.focus || {}, t: Date.now(), layout: pend.layout || 'auto' }); // set-aside ones live in saved.json
     })
       .catch(e => dbg({ event: 'wallpaper_history_fail', error: e.message })); // it is set either way; listed next time
     dbg({ event: 'wallpaper_set', count: pend.paths.length, saved: (pend.pool || []).length - pend.paths.length });
