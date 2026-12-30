@@ -337,14 +337,20 @@
     clearTimeout(remakeT);
     remakeT = setTimeout(() => {
       if (pvBusy) { remake(); return; }
-      const f = { ...moved }; for (const p of dirty) if (onPaths.includes(p)) f[p] = focusOf(p);
-      dirty.clear(); fresh.clear();
+      const f = changes();
       recompose(() => api.wallArrange(onPaths.slice(), f));
     }, 250);
+  }
+  // Drags plus every turn not yet remade; taking them clears the list.
+  function changes() {
+    const f = { ...moved }; for (const p of dirty) if (onPaths.includes(p)) f[p] = focusOf(p);
+    dirty.clear(); fresh.clear(); clearTimeout(remakeT);
+    return f;
   }
   function setShape(p, patch, now) {
     shapes[p] = T().shapeOf({ ...shapes[p], ...patch }); dirty.add(p);
     if (['r', 't', 'm'].some(k => k in patch)) fresh.add(p);
+    if (moved[p]) moved[p] = focusOf(p); // a drag kept for Set must not carry the old shape
     api.wallFocus({ [p]: focusOf(p) });
     if (now) remake();
   }
@@ -352,7 +358,8 @@
   function tools(r) {
     lastR = r;
     onPaths = (r.pics || []).filter(x => x.on).map(x => x.path);
-    shapes = {}; for (const x of (r.pics || []).filter(x => x.on)) shapes[x.path] = T().shapeOf(x.shape);
+    const was = shapes; shapes = {};
+    for (const x of (r.pics || []).filter(x => x.on)) shapes[x.path] = dirty.has(x.path) && was[x.path] ? was[x.path] : T().shapeOf(x.shape);
     if (!onPaths.includes(sel)) sel = onPaths[0] || null;
     for (const [k, v] of Object.entries(cellOf)) v.cell.classList.toggle('sel', k === sel);
     const bar = el('div', 'wall-tools');
@@ -370,9 +377,9 @@
     const sh = shapes[sel], i = onPaths.indexOf(sel);
     const g = el('div', 'grp');
     g.appendChild(el('span', 'lab', r.count > 1 ? `Picture ${i + 1}` : 'Picture'));
-    const turnBy = d => setShape(sel, { r: (((sh.r + d) % 360) + 360) % 360 }, true);
+    const turnBy = d => setShape(sel, { r: (((shapes[sel].r + d) % 360) + 360) % 360 }, true); // shapes now, not when drawn
     for (const [ic, tip, fn] of [['turn-left', 'Turn left', () => turnBy(-90)], ['turn-right', 'Turn right', () => turnBy(90)],
-      ['mirror', 'Mirror (flip left to right)', () => setShape(sel, { m: !sh.m }, true)]]) {
+      ['mirror', 'Mirror (flip left to right)', () => setShape(sel, { m: !shapes[sel].m }, true)]]) {
       const b = btn('', ic === 'mirror' && sh.m ? 'on' : '', fn); b.innerHTML = window.FxIcon(ic); // windows/icons.js: SVG
       b.title = tip; b.setAttribute('aria-label', tip);
       if (ic === 'mirror') b.setAttribute('aria-pressed', String(sh.m));
@@ -637,7 +644,7 @@
   async function setPreview() {
     if (pvBusy || setting) return;
     setting = true;
-    const r = await apply(api.wallPreviewSet(moved), 'Wallpaper set');
+    const r = await apply(api.wallPreviewSet(changes()), 'Wallpaper set'); // with a turn still waiting to be remade
     if (r && r.ok) { api.winClose(); return; }
     setting = false; // the error stays on screen; if the edit ended with it, only Cancel is left
     if (!ws) document.querySelectorAll('.wall-pv button').forEach(b => { if (b.textContent !== 'Cancel') b.disabled = true; });

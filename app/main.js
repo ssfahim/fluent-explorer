@@ -1748,8 +1748,10 @@ ipcMain.handle('wall:arrange', (ev, list, f, pool) => wallOp(async () => {
 ipcMain.handle('wall:layout', (ev, mode, f) => wallOp(async () => {
   if (!wallPending) return { ok: 0, error: 'no preview' };
   if (!WALL_LAYOUTS.includes(mode)) return { ok: 0, error: 'unknown layout' };
-  wallMode = mode;
-  return wallPreview(wallPending.paths, { ...wallPending.focus, ...wallFocus(wallPending.paths, f) }, wallPending.pool);
+  const was = wallMode; wallMode = mode;
+  const r = await wallPreview(wallPending.paths, { ...wallPending.focus, ...wallFocus(wallPending.paths, f) }, wallPending.pool);
+  if (!r.ok) wallMode = was; // not made: the editor still shows the old layout
+  return r;
 }).then(r => wallChanged(ev, r)));
 // Pick pictures from anywhere (a file dialog that opens in the folder most of them came from).
 async function wallChoose(ev, from) {
