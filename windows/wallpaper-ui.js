@@ -48,6 +48,11 @@
 .wall-cell{position:absolute;overflow:hidden;cursor:grab;touch-action:none}.wall-cell:active{cursor:grabbing}
 .wall-cell:hover{outline:2px solid #0078d4;outline-offset:-2px;z-index:1}
 .wall-cell img{position:absolute;max-width:none;pointer-events:none;user-select:none}
+.wall-cell.sel{outline:2px solid #fff;outline-offset:-2px;z-index:1}
+.wall-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 auto 10px;max-width:100%}
+.wall-tools .grp{display:flex;align-items:center;gap:4px}.wall-tools .lab{opacity:.7;margin-right:2px}
+.wall-q .wall-tools button{height:26px;padding:0 9px}.wall-tools .ic{width:16px;height:16px;vertical-align:-3px}.wall-q .wall-tools button.on{background:#0078d4}
+.wall-tools input[type=range]{width:110px;accent-color:#0078d4}.wall-tools .val{min-width:42px;opacity:.85;font-variant-numeric:tabular-nums}
 .wall-zoom{position:absolute;right:4px;bottom:4px;display:none;gap:3px}.wall-cell:hover .wall-zoom{display:flex}
 .wall-zoom button{width:24px;height:24px;padding:0;border-radius:5px;border:0;color:#fff;background:rgba(0,0,0,.7);cursor:pointer;font:15px/1 system-ui,sans-serif}
 .wall-zoom button:hover{background:#0078d4}
@@ -207,10 +212,13 @@
       const wrap = el('div', 'wall-stage'); wrap.appendChild(img);
       n = cells(wrap, r);
       body.appendChild(wrap);
+      if (r.count) body.appendChild(tools(r));
     } else body.appendChild(el('div', 'wall-empty', 'No pictures yet. Click pictures in Explorer or Photos to add them, or drag them here.'));
     strip(body, r);
     body.append(el('p', 'wall-txt', (r.count > 1 ? `Your wallpaper with ${r.count} pictures${aside(r)}. Drag the small ones to reorder, × to save one for later, or Shuffle.` : `Your wallpaper${aside(r)}.`)
-      + (n ? ` Drag ${r.count > 1 ? 'a picture' : 'it'} to move it; scroll on it (or + −) to zoom in or out.` : '') + ' Ctrl+click any picture to see it full size.'));
+      + (n ? ` Drag ${r.count > 1 ? 'a picture' : 'it'} to move it; scroll on it (or + −) to zoom in or out.` : '')
+      + (r.count ? ` ${r.count > 1 ? 'Click a picture, then turn, straighten or squeeze it with the tools under the wallpaper' : 'Turn, straighten or squeeze it with the tools under the wallpaper'}.` : '')
+      + ' Ctrl+click any picture to see it full size.'));
     const row = el('div', 'row');
     // Full-page sorting: the whole window scrolls like a document, the saved pictures at full
     // height, to sort a long list; Done sorting goes back to this view.
@@ -246,7 +254,9 @@
   // up goes to Set and Shuffle as { path: { fx, fy, z } }. Sizes are in % of the preview.
   const ZMAX = 4;
   let moved = {};
+  let cellOf = {}; // path -> { cell, pic, pos() } of the pictures drawn over the preview
   function cells(wrap, r) {
+    cellOf = {};
     let n = 0;
     for (const c of r.cells || []) {
       if (!c.url) continue; // no copy to show: the preview below stays, unmovable
@@ -260,11 +270,15 @@
         X = clamp(X, 0, c.w - zw); Y = clamp(Y, 0, c.h - zh);
         Object.assign(pic.style, { width: zw / c.w * 100 + '%', height: zh / c.h * 100 + '%', left: X / c.w * 100 + '%', top: Y / c.h * 100 + '%' });
       };
-      const keep = () => {
+      const pos = () => {
         const dx = c.w - c.sw * z, dy = c.h - c.sh * z;
-        moved[c.path] = { fx: Math.abs(dx) > 0.5 ? X / dx : 0.5, fy: Math.abs(dy) > 0.5 ? Y / dy : 0.5, z };
+        return { fx: Math.abs(dx) > 0.5 ? X / dx : 0.5, fy: Math.abs(dy) > 0.5 ? Y / dy : 0.5, z };
+      };
+      const keep = () => {
+        moved[c.path] = { ...shapes[c.path], ...pos() };
         api.wallFocus({ [c.path]: moved[c.path] }); // kept in main too, so an add elsewhere keeps it
       };
+      cellOf[c.path] = { cell, pic, pos };
       const zoomTo = (z2, mx = c.w / 2, my = c.h / 2) => { // mx/my: the point that stays put
         z2 = Math.min(ZMAX, Math.max(zMin, z2)); if (Math.abs(z2 - z) < 1e-6) return;
         X = mx - (mx - X) * z2 / z; Y = my - (my - Y) * z2 / z; z = z2; put(); keep();
@@ -285,9 +299,11 @@
         b.onpointerdown = e => e.stopPropagation(); zb.appendChild(b);
       }
       cell.appendChild(zb);
+      if (c.path === sel) cell.classList.add('sel');
       cell.onpointerdown = e => {
         if (e.button !== 0) return;
         if (e.ctrlKey || e.metaKey) { e.preventDefault(); lightbox(c.path); return; } // see it full size
+        select(c.path);
         e.preventDefault(); cell.setPointerCapture(e.pointerId);
         const k = wrap.clientWidth / r.W, x0 = e.clientX, y0 = e.clientY, X0 = X, Y0 = Y;
         cell.onpointermove = m => { X = X0 + (m.clientX - x0) / k; Y = Y0 + (m.clientY - y0) / k; put(); };
@@ -299,6 +315,91 @@
       wrap.appendChild(cell); n++;
     }
     return n;
+  }
+  // TOOLS under the wallpaper. Layout: Auto (rows chosen to cut off the least), Side by side (one
+  // row, every picture as wide as the others, whatever its shape) or Top to bottom. For the
+  // selected picture (click one; the first at the start): turn it a quarter, mirror it,
+  // straighten it (-45..45 degrees, cut to the biggest upright part so no black corners show)
+  // and squeeze it (0-100 %: drawn partway to its space's shape, so less is cut off). A slider
+  // remakes the wallpaper when let go; the tilt is shown on the picture while it moves.
+  let sel = null, shapes = {}, onPaths = [], remakeT = 0;
+  const dirty = new Set(); // changed since the last remake: only these are pinned where they are
+  const fresh = new Set(); // turned, mirrored or straightened: it shows something else, so it is placed anew
+  const T = () => window.FxTurn;
+  function select(p) {
+    if (p === sel) return;
+    sel = p;
+    for (const [k, v] of Object.entries(cellOf)) v.cell.classList.toggle('sel', k === p);
+    const t = document.querySelector('.wall-tools'); if (t) t.replaceWith(tools(lastR));
+  }
+  const focusOf = p => (fresh.has(p) ? { ...shapes[p] } : { ...(moved[p] || {}), ...(cellOf[p] ? cellOf[p].pos() : {}), ...shapes[p] });
+  function remake() { // after the last change settles; waits for a remake already running
+    clearTimeout(remakeT);
+    remakeT = setTimeout(() => {
+      if (pvBusy) { remake(); return; }
+      const f = { ...moved }; for (const p of dirty) if (onPaths.includes(p)) f[p] = focusOf(p);
+      dirty.clear(); fresh.clear();
+      recompose(() => api.wallArrange(onPaths.slice(), f));
+    }, 250);
+  }
+  function setShape(p, patch, now) {
+    shapes[p] = T().shapeOf({ ...shapes[p], ...patch }); dirty.add(p);
+    if (['r', 't', 'm'].some(k => k in patch)) fresh.add(p);
+    api.wallFocus({ [p]: focusOf(p) });
+    if (now) remake();
+  }
+  let lastR = null;
+  function tools(r) {
+    lastR = r;
+    onPaths = (r.pics || []).filter(x => x.on).map(x => x.path);
+    shapes = {}; for (const x of (r.pics || []).filter(x => x.on)) shapes[x.path] = T().shapeOf(x.shape);
+    if (!onPaths.includes(sel)) sel = onPaths[0] || null;
+    for (const [k, v] of Object.entries(cellOf)) v.cell.classList.toggle('sel', k === sel);
+    const bar = el('div', 'wall-tools');
+    if (r.count > 1) {
+      const g = el('div', 'grp'); g.appendChild(el('span', 'lab', 'Layout'));
+      for (const [m, t, tip] of [['auto', 'Auto', 'Rows chosen so the least is cut off'],
+        ['row', 'Side by side', 'All in one row, each as wide as the others: wide pictures are cropped or squeezed to fit'],
+        ['col', 'Top to bottom', 'One picture per row']]) {
+        const b = btn(t, (r.layout || 'auto') === m ? 'on' : '', () => { if ((r.layout || 'auto') !== m) recompose(() => api.wallLayout(m, moved)); });
+        b.title = tip; b.setAttribute('aria-pressed', String((r.layout || 'auto') === m)); g.appendChild(b);
+      }
+      bar.appendChild(g);
+    }
+    if (!sel) return bar;
+    const sh = shapes[sel], i = onPaths.indexOf(sel);
+    const g = el('div', 'grp');
+    g.appendChild(el('span', 'lab', r.count > 1 ? `Picture ${i + 1}` : 'Picture'));
+    const turnBy = d => setShape(sel, { r: (((sh.r + d) % 360) + 360) % 360 }, true);
+    for (const [ic, tip, fn] of [['turn-left', 'Turn left', () => turnBy(-90)], ['turn-right', 'Turn right', () => turnBy(90)],
+      ['mirror', 'Mirror (flip left to right)', () => setShape(sel, { m: !sh.m }, true)]]) {
+      const b = btn('', ic === 'mirror' && sh.m ? 'on' : '', fn); b.innerHTML = window.FxIcon(ic); // windows/icons.js: SVG
+      b.title = tip; b.setAttribute('aria-label', tip);
+      if (ic === 'mirror') b.setAttribute('aria-pressed', String(sh.m));
+      g.appendChild(b);
+    }
+    bar.appendChild(g);
+    const slider = (label, tip, min, max, step, value, show, onMove, onSet) => {
+      const s = el('div', 'grp'), lab = el('span', 'lab', label), v = el('span', 'val', show(value));
+      const inp = el('input'); Object.assign(inp, { type: 'range', min, max, step, value });
+      inp.title = tip; inp.setAttribute('aria-label', label);
+      inp.oninput = () => { v.textContent = show(+inp.value); onMove(+inp.value); };
+      inp.onchange = () => onSet(+inp.value);
+      inp.ondblclick = () => { inp.value = 0; inp.oninput(); onSet(0); }; // double-click: back to none
+      s.append(lab, inp, v); return s;
+    };
+    const t0 = sh.t, pic = cellOf[sel] && cellOf[sel].pic;
+    bar.appendChild(slider('Straighten', 'Tilt it to straighten it (double-click: none). Corners that would be black are cut off.',
+      -45, 45, 0.5, sh.t, x => `${x > 0 ? '+' : ''}${x}°`,
+      x => { if (pic) { pic.style.transformOrigin = 'center'; pic.style.transform = `rotate(${x - t0}deg)`; } },
+      x => setShape(sel, { t: x }, true)));
+    bar.appendChild(slider('Squeeze', 'Squeeze it toward its space’s shape so less is cut off (double-click: none)',
+      0, 100, 5, Math.round(sh.q * 100), x => `${x}%`, () => {}, x => setShape(sel, { q: x / 100 }, true)));
+    if (sh.r || sh.t || sh.m || sh.q) {
+      const b = btn('Reset', '', () => setShape(sel, { r: 0, t: 0, m: false, q: 0 }, true));
+      b.title = 'Undo the turn, mirror, straighten and squeeze of this picture'; bar.appendChild(b);
+    }
+    return bar;
   }
   // THE PICTURES: the ones on the wallpaper, numbered, in order: drag one along the row to move
   // it, × or a drag down to save it for later. Under them, everything saved for later: click one

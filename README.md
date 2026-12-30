@@ -114,10 +114,14 @@ Brings Windows-Explorer-grade keyboard & editing behaviour to the file manager:
   it with other pictures (picked by clicking them in any Fluent window), or, while a wallpaper is
   being edited, add it to that one. Up to 10 pictures can
   share one wallpaper: keep clicking, or select several in Explorer and right-click → "Set N
-  pictures as wallpaper". They are laid out in 1–3 rows, each picture's width following its shape,
-  so as little as possible is cut off. The finished wallpaper is shown first: Set it, Shuffle the order, or Cancel.
+  pictures as wallpaper". By default (Layout: Auto) they are laid out in 1–3 rows, each picture's
+  width following its shape, so as little as possible is cut off; Layout → Side by side puts them
+  all in one row at the same width (wide pictures are cropped or squeezed to fit), Top to bottom
+  one per row. The finished wallpaper is shown first: Set it, Shuffle the order, or Cancel.
   Drag a picture in the preview to choose which part of it shows in its space; scroll on it (or
-  hover and use + −) to zoom in, or out until the whole picture shows on black.
+  hover and use + −) to zoom in, or out until the whole picture shows on black. Click a picture
+  for its tools under the preview: turn it a quarter left or right, mirror it, Straighten it (up to 45°, cut so no
+  black corners show) and Squeeze it (stretched toward its space's shape so less is cut off).
   The pictures are also listed small under the preview: drag one along the row to change the
   order, or × to set it aside. Up to 24 pictures can be chosen at once: 10 go on the wallpaper,
   the rest wait under "Set aside" (click one to put it on, × to drop it). ＋ adds pictures from

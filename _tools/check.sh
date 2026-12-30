@@ -9,5 +9,5 @@ python3 -I _tools/links.py || fail=1
 python3 -I _tools/cites.py || fail=1
 NM="${FX_INSTALL:-$HOME/.local/share/win-explorer}/node_modules"
 if [ -d "$NM/sharp" ]; then NODE_PATH="$NM" node --test tests/ || fail=1
-else node --test tests/wall-layout.test.js tests/mounts.test.js || fail=1; echo "(wall-worker test skipped: no sharp here)"; fi
+else node --test tests/wall-layout.test.js tests/turn.test.js tests/mounts.test.js || fail=1; echo "(wall-worker test skipped: no sharp here)"; fi
 [ $fail = 0 ] && echo "ALL CHECKS PASS" || { echo "CHECKS FAILED"; exit 1; }

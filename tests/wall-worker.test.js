@@ -104,3 +104,76 @@ test('dimsMany: width and height as shown; a phone photo stored sideways counts 
   const d = await dimsMany(sharp, [wide, side, bad, path.join(dir, 'gone.jpg')]);
   assert.deepStrictEqual(d, [[300, 100], [100, 300], null, null]);
 });
+
+// Turn, mirror, straighten and squeeze, set per picture in the editor; Layout for the wallpaper.
+async function halves(name, w, h, a, b) { // left half colour a, right half colour b
+  const fp = path.join(dir, name);
+  await sharp({ create: { width: w, height: h, channels: 3, background: a } })
+    .composite([{ input: { create: { width: w / 2, height: h, channels: 3, background: b } }, left: w / 2, top: 0 }])
+    .png().toFile(fp);
+  return fp;
+}
+const RED = { r: 255, g: 0, b: 0 }, BLUE = { r: 0, g: 0, b: 255 }, GREEN = { r: 0, g: 200, b: 0 };
+const green = c => c[1] > 150 && c[0] < 60 && c[2] < 60;
+
+test('a quarter turn: a tall picture turned right fills the screen, its top on the right', async () => {
+  const a = await tall('t1.png'), out = path.join(dir, 't1.jpg');
+  const r = await compose(sharp, open, { paths: [a], W, H, out, focus: [{ r: 90 }] });
+  assert.strictEqual(r.cells.length, 1, 'now wide: it fills and can be dragged');
+  assert.ok(blue(await px(out, 20, 100)) && red(await px(out, 380, 100)));
+  assert.ok(r.cells[0].copy && fs.existsSync(r.cells[0].copy), 'a turned copy for the editor to show');
+  const m = await sharp(r.cells[0].copy).metadata();
+  assert.ok(m.width > m.height, 'the copy is turned too');
+});
+
+test('mirror swaps left and right', async () => {
+  const a = await halves('m1.png', 800, 200, RED, BLUE), out = path.join(dir, 'm1.jpg');
+  await compose(sharp, open, { paths: [a], W, H, out, focus: [{ fx: 0.5, fy: 0.5, m: true }] });
+  assert.ok(blue(await px(out, 20, 100)) && red(await px(out, 380, 100)));
+});
+
+test('straightened pictures have no black corners', async () => {
+  const fp = path.join(dir, 'g.png'), out = path.join(dir, 'g.jpg');
+  await sharp({ create: { width: 600, height: 400, channels: 3, background: GREEN } }).png().toFile(fp);
+  for (const t of [3, -20, 45]) {
+    await compose(sharp, open, { paths: [fp, fp], W, H, out, focus: [{ t }, { t, r: 90 }] });
+    for (const [x, y] of [[1, 1], [198, 1], [1, 198], [198, 198], [201, 1], [398, 198]]) assert.ok(green(await px(out, x, y)), `tilt ${t} at ${x},${y}`);
+  }
+});
+
+test('squeeze all the way fits a wide picture whole into a narrow space; none crops it', async () => {
+  const a = await halves('s1.png', 800, 200, RED, BLUE), out = path.join(dir, 'sq.jpg');
+  const opts = { paths: [a, a], W, H, out, layout: 'row' };
+  const r = await compose(sharp, open, { ...opts, focus: [{ fx: 0.5, fy: 0.5, q: 1 }, { fx: 0.5, fy: 0.5 }] });
+  assert.deepStrictEqual(r.cells.map(c => [c.w, c.h]), [[200, 200], [200, 200]], 'side by side: same width');
+  assert.ok(red(await px(out, 5, 100)) && blue(await px(out, 194, 100)), 'squeezed: both ends show');
+  assert.strictEqual(r.cells[0].sw, 200, 'squeezed exactly to its space');
+  assert.ok(r.cells[1].sw > 200, 'not squeezed: cropped');
+  const half = await compose(sharp, open, { ...opts, focus: [{ fx: 0.5, fy: 0.5, q: 0.5 }, null] });
+  assert.ok(half.cells[0].sw > 200 && half.cells[0].sw < 800, String(half.cells[0].sw));
+});
+
+test('layout: side by side keeps two wide pictures in one row; auto stacks them', async () => {
+  const a = await halves('l1.png', 800, 200, RED, BLUE), out = path.join(dir, 'l1.jpg');
+  const auto = await compose(sharp, open, { paths: [a, a], W, H, out });
+  assert.strictEqual(new Set(auto.cells.map(c => c.y)).size, 2);
+  const row = await compose(sharp, open, { paths: [a, a], W, H, out, layout: 'row' });
+  assert.strictEqual(new Set(row.cells.map(c => c.y)).size, 1);
+});
+
+test('a tilt really turns the picture: a straight up-and-down edge comes out slanted', async () => {
+  const a = await halves('tl.png', 1200, 400, RED, BLUE), out = path.join(dir, 'tl.jpg');
+  await compose(sharp, open, { paths: [a], W, H, out, focus: [{ t: 20 }] });
+  // turned right by 20 degrees: the red/blue edge leans right at the top, left at the bottom
+  assert.ok(red(await px(out, 220, 5)), 'top: still red right of the middle');
+  assert.ok(blue(await px(out, 180, 195)), 'bottom: already blue left of the middle');
+});
+
+test('a picture never dragged or zoomed fills its space, even a much narrower one (no black)', async () => {
+  const a = await halves('nz.png', 800, 200, RED, BLUE), out = path.join(dir, 'nz.jpg');
+  const r = await compose(sharp, open, { paths: [a, a], W, H, out, layout: 'row', focus: [null, undefined] });
+  assert.deepStrictEqual(r.cells.map(c => c.z), [1, 1]);
+  for (const [x, y] of [[100, 3], [100, 196], [300, 3], [300, 196]]) {
+    const c = await px(out, x, y); assert.ok(c[0] > 150 || c[2] > 150, `${x},${y} is black`);
+  }
+});
