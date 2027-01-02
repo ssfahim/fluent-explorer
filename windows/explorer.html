@@ -1211,13 +1211,16 @@ function fillCtx(items){const m=document.getElementById('ctx');m.replaceChildren
     if(it==='-'){const d=document.createElement('div');d.className='csp';m.appendChild(d);continue}
     const b=document.createElement('button');b.className='ci';b.textContent=NO_EMOJI?plainName(it[0]):it[0];b.onclick=it[1];b.setAttribute('role','menuitem');b.setAttribute('aria-label',plainName(it[0]));m.appendChild(b)}
   m.style.display='block';return m}
-function showCtx(ev,path,isDir,isImage,isVideo){ev.preventDefault();ev.stopPropagation();
+// Installed video editors, for "Edit in ..." on a video; read again for the next menu each time one opens.
+let vidEditors=[];const loadVidEditors=()=>api.videoEditors().then(r=>{vidEditors=r}).catch(()=>{});loadVidEditors();
+function showCtx(ev,path,isDir,isImage,isVideo){loadVidEditors();ev.preventDefault();ev.stopPropagation();
 const termDir=isDir?path:ct().path;
 const t0=ct(), selImgs=t0?t0.filtered.filter(e=>e.isImage&&t0.sel.has(e.name)).map(e=>e.path):[]; // in list order
 const selVids=t0?t0.filtered.filter(e=>e.isVideo&&t0.sel.has(e.name)).map(e=>e.path):[];
 const m=fillCtx([
   isVideo&&selVids.length>=2&&selVids.includes(path)&&[`▶️ Play ${selVids.length} videos`,()=>{hideCtx();playVideos(selVids)}],
   ['📂 Open',()=>{openItem(path,isDir,isImage);hideCtx()}],
+  ...(isVideo?vidEditors:[]).map(a=>{const v=selVids.length>=2&&selVids.includes(path)?selVids:[path];return [`🎬 Edit ${v.length>1?v.length+' videos ':''}in ${a.name}`,()=>{hideCtx();api.openWith(v,a.desktop)}]}),
   isDir&&['📑 Open in New Tab',()=>{addTab(path);hideCtx()}],
   isDir&&['▶️ Play videos in this folder',()=>{hideCtx();playVideos([path])}],
   isImage&&['🖼️ View in Photos',()=>{openItem(path,false,true);hideCtx()}],
