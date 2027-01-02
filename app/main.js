@@ -1969,6 +1969,7 @@ function runProc(cmd, args, ms) {
 // that is already mounted (by an earlier session, even at an old /tmp path) is reused as it is.
 const { mountDir, privateMountPoint, reusableMounts } = require('./mounts');
 const { playVideos } = require('./play-videos');
+const { videoEditors } = require('./video-editors');
 function readMounts() { try { return fs.readFileSync('/proc/mounts', 'utf8'); } catch { return ''; } }
 // access() on a mount whose server has gone can block for good: give up after `ms`.
 const accessWithin = (p, ms) => Promise.race([fs.promises.access(p).then(() => true, () => false), new Promise(r => setTimeout(() => r(false), ms))]);
@@ -2270,15 +2271,20 @@ ipcMain.handle('fs:getAppsForFile', async (_, filePath) => {
   return result;
 });
 
+// filePath: one path, or several for one launch of the app
 ipcMain.handle('fs:openWith', async (_, filePath, desktopFile) => {
   return new Promise(resolve => {
+    const files = [].concat(filePath).map(String);
     // execFile, not a shell: a file name with " or $(...) must stay one argument.
-    execFile('gtk-launch', [desktopFile, filePath], { timeout: 5000 }, (e) => {
-      if (e) execFile('xdg-open', [filePath], { timeout: 5000 });
+    execFile('gtk-launch', [desktopFile, ...files], { timeout: 5000 }, (e) => {
+      if (e) execFile('xdg-open', [files[0]], { timeout: 5000 });
       resolve({ ok: 1 });
     });
   });
 });
+
+ipcMain.handle('fs:videoEditors', () => videoEditors([`${HOME}/.local/share/applications`, '/usr/local/share/applications',
+  '/usr/share/applications', '/var/lib/flatpak/exports/share/applications', '/var/lib/snapd/desktop/applications']));
 
 // Several videos, or the videos of folders, in one player window (app/play-videos.js)
 ipcMain.handle('fs:playVideos', (_, paths) => playVideos(Array.isArray(paths) ? paths.map(String) : [], (cmd, args) =>

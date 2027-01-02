@@ -29,6 +29,7 @@ Before any manual round: `node _tools/check-scripts.js` (a syntax error in a pag
 ## v1.34.0 — Play several videos together
 
 - [ ] Select 2+ videos: right-click one → "▶️ Play N videos", or Enter: ONE player window with all of them in its playlist, in list order.
+- [ ] With a video editor installed (a menu entry with the AudioVideoEditing category and video types): right-click a video → "🎬 Edit in <name>"; with 2+ videos selected "Edit N videos in <name>", one launch with all of them. Not on pictures, folders or other files.
 - [ ] Right-click a folder, or empty space in a folder with videos → "▶️ Play videos in this folder": its videos (not subfolders), 2 before 10.
 - [ ] A folder without videos: "Nothing to play". A mixed selection + Enter opens only the item at the cursor, as before.
 

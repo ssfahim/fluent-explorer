@@ -6,7 +6,8 @@ private mount points (symlinks refused, names kept inside the folder, `/proc/mou
 `args.test.js` covers the launch command line (folders, files, `file://`, `--fresh`);
 `orient.test.js` covers the Portrait / Landscape filter rules; `join-layout.test.js` the Merge
 layout (sizes, order, the size cap) and `join-worker.test.js` draws real (made-up) merges with `sharp`;
-`turn.test.js` covers a wallpaper picture's turn, straighten and squeeze rules.
+`turn.test.js` covers a wallpaper picture's turn, straighten and squeeze rules;
+`video-editors.test.js` covers which installed programs get an "Edit in ..." item.
 
 ## Inputs
 - Working (this run): the test for the file you changed
